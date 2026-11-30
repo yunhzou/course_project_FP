@@ -1,0 +1,50 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=0.88in]{geometry}
+\usepackage{fontspec}
+\setmainfont{Times New Roman}
+\setsansfont{Arial}
+\usepackage{graphicx,microtype,booktabs,tabularx,array,xcolor}
+\usepackage[hidelinks]{hyperref}
+\definecolor{ink}{HTML}{134452}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\newcommand{\head}[1]{\par\vspace{5pt}{\large\bfseries\sffamily\color{ink} #1}\par}
+\newcommand{\smallhead}[1]{{\bfseries #1}}
+\begin{document}
+{\sffamily\small CSC2126 Advanced Functional Programming \hfill Fall 2026}\par
+{\LARGE\sffamily\bfseries Five working commands, two ways to change them}\par
+{\large Architectural co-evolution in agentic software development}\par
+\input{findings}
+\head{The problem behind the experiment}
+A developer can run several coding agents in parallel and supervise their work by asking for a feature and checking the result. When nobody has time to read every change, several commands can quietly acquire their own version of the same rule. The developer discovers those copies when a later request changes the rule. Each patch can also leave the next agent with more paths to understand. The immediate feature still works. We tested one link in this proposed cycle: whether separately requested features lead to independently maintained copies of a rule. We treat human loss of control as the motivation for this experiment.
+\head{A change a developer could explain to a customer}
+A community workshop cancels a booking worth 101 cents. Under the original policy, a nonmember cancelling 24 hours ahead gets 50 cents back. If 30 cents were paid from store credit, the front desk returns 30 in credit and 20 in cash. Customer service must show the same amount in a preview, and finance must book that split exactly once. These teams request different outputs as the product grows. Their shared dependency on a refund calculation is left implicit in the organization of the code.
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}rlX@{}}\toprule
+Step & Customer request & Opportunity for shared computation \\ \midrule
+1 & Price a cancellation & Compute refund and fee in integer cents.\\
+2 & Print a receipt & Divide the same refund between credit and cash.\\
+3 & Close the books & Ignore repeated booking IDs and add payouts.\\
+4 & Preview and find exceptions & Reprice alternatives and flag paid fees with no cash refund.\\
+5 & Introduce flexible tickets & Change refund terms and credit-only payouts across five commands.\\ \bottomrule
+\end{tabularx}\end{center}
+In a functional implementation, a pure operation can map booking terms and time to an amount. Other operations can split this amount, select records and render results. One central rule can live in a small function inside a single file. Conversely, five output shapes can be justified by five different users. We traced the decisions behind those outputs.
+\newpage
+\head{Study design}
+Four persistent Codex sessions started in separate empty directories, using the desktop-bundled CLI and the requested GPT-6.2-sol model at medium reasoning effort. Each received one customer request at a time, carried its own code forward, and could test its own work. The ordinary condition received the feature request and a request to check the work. The design-review condition additionally asked the agent to trace the existing data flow, identify reusable computations and side effects, and check for duplication after editing. File layout and implementation remained the agent's choice. Each edit had a 180-second wall-clock cap, including verification. The two repetitions per condition ran concurrently. These are distinct sessions with uncontrolled generation randomness.
+\head{A matched test of later maintenance}
+We chose both ordinary stage-5 repositories for a second experiment before inspecting their code or scores. We copied each repository twice and gave each copy to a fresh maintainer, one ordinary and one with the same design-review prompt. Each received the earlier requirements and then three new requests, in order:
+\begin{enumerate}
+\item Give a customer a statement including revisions. Keep the most recent cancellation for a booking, preserving its original position. Finance still uses the first event at this stage.
+\item Reconcile a partner ledger whose rows use minutes, different field names and different ticket labels. The partner needs the same statement rows and finance totals.
+\item Finance now wants the latest event too. A void can withdraw a booking and a later revision can reinstate it on statements. Credit-only tickets now return up to 20 cents of cash everywhere.\end{enumerate}
+The design tests a subtle distinction. At step 6 two different revision policies are correct. At step 8 they partly converge. A shared selector may expose the variation explicitly. A single generic function with the wrong switches can produce the wrong answer just as readily as copied loops.
+\head{Scoring}
+We fixed the requests, review instruction, grading code and audit rules before launching the corresponding runs. Outside the agent workspaces, a Python oracle invoked each snapshot through its public Node CLI. The oracle exercises timing thresholds, rounding, zero and partial credit, duplicate IDs, and equivalent representations. Later checks include revised, voided and reinstated bookings. Behavioral scores count successful CLI invocations. Several invocations contain many records, so counts across stages have different denominators. These checks cover valid inputs and observed runtime behavior.
+ 
+We count a separate policy site whenever another executable path independently makes the same business decision. A call to a shared helper adds no site. Input adapters, output projections and local names carry no penalty. We evaluated the design at stages 2, 4 and 5, followed the final changes through the code, and compared final maintenance branches within each starting repository. A fresh read-only agent had 60 seconds per primary final repository to locate refund, allocation and duplicate-handling logic and identify callers. The evidence package records the prompts, source snapshots, commands, timings and scores. Session metadata verified GPT-6.2-sol at medium effort in all 40 measured turns (36 edits and four probes).
+\newpage
+\input{analysis}
+\head{Related work}
+Orlanski et al.'s SlopCodeBench follows agents as they extend their own programs across many checkpoints. It measures structural erosion and verbosity. The smaller study here tracks whether a particular business decision has one owner, how that changes over time, and what subsequent maintainers do when they inherit identical code. \href{https://arxiv.org/abs/2603.24755v2}{Orlanski et al., SlopCodeBench (2026).}
+\end{document}

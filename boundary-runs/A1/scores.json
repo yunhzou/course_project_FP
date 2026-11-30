@@ -1,0 +1,42 @@
+{
+ "legacy-quote": [
+  53,
+  53
+ ],
+ "legacy-receipt": [
+  53,
+  53
+ ],
+ "legacy-preview": [
+  53,
+  53
+ ],
+ "legacy-closeout": [
+  3,
+  3
+ ],
+ "legacy-exceptions": [
+  3,
+  3
+ ],
+ "ticket-quote": [
+  53,
+  53
+ ],
+ "ticket-receipt": [
+  53,
+  53
+ ],
+ "ticket-preview": [
+  53,
+  53
+ ],
+ "ticket-closeout": [
+  3,
+  3
+ ],
+ "ticket-exceptions": [
+  3,
+  3
+ ]
+}

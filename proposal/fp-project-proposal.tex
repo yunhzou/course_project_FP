@@ -1,0 +1,98 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=0.75in]{geometry}
+\usepackage{fontspec}
+\setmainfont{Times New Roman}
+\usepackage{microtype,array,tabularx}
+\usepackage[hidelinks]{hyperref}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlength{\emergencystretch}{2em}
+\linespread{1.0}
+\widowpenalty=10000
+\clubpenalty=10000
+\newcommand{\sectionhead}[1]{\vspace{4pt}{\large\bfseries #1}\par\vspace{2pt}}
+\hypersetup{pdftitle={Architectural Co-Evolution in Agentic Software Development},pdfsubject={CSC2126 Project Proposal}}
+\begin{document}
+\fontsize{10.5pt}{12.2pt}\selectfont
+\begin{center}
+{\small CSC2126 --- Project Proposal}\par\vspace{4pt}
+{\Large\bfseries Architectural Co-Evolution in Agentic Software Development}\par
+{\normalsize Functional Abstraction under Evolving Requirements}
+\end{center}
+
+\sectionhead{Motivation}
+This project is motivated by developers relying heavily on multiple coding agents while advancing several projects in parallel. In that workflow, reading every generated change in detail becomes impractical. A developer may increasingly supervise requests and results without retaining a detailed understanding of how each codebase is organized. For someone responsible for high-value work, the gap between apparent progress and actual understanding can become a loss of control over the software they depend on.
+
+Development often begins with an informal request, an empty directory and no established architecture. Humans do not necessarily write a detailed design or README before starting. As features accumulate, reusable operations and module boundaries should emerge and change with the requirements. My concern is that an agent focused on completing each immediate request may keep adding local solutions without developing that shared structure, until the user explicitly asks for refactoring or organization.
+
+The experience can be deceptively reassuring: features work, tests pass, and the project seems on track. Only when a later change becomes unexpectedly difficult to implement or repair does a close inspection reveal how far the whole design has drifted. Functionality has spread into unrelated folders, similar rules have separate implementations, assumptions conflict, and scripts or tests no longer give a clear picture of what actually runs. The problem is discovered late, when understanding and repairing it have already become expensive.
+
+I hypothesize a reinforcing cycle: disorganized code makes later agent edits harder to reason about; further patches add fragmentation and mistakes; the developer becomes less able to inspect or steer the result. The study will test whether a lightweight functional-design review can help reusable structure co-evolve with requirements, without continuous human architectural supervision. These observations motivate the hypothesis; they are not a claim that every agent or project follows this cycle.
+
+\sectionhead{Research question and course connection}
+\textit{When development begins without a prescribed architecture, can a lightweight functional-design review help a coding agent form reusable structure and keep it organized as requirements evolve?}
+
+The connection to functional programming is the formation of shared transformations over explicit data, separation of computation from I/O, and explicit representations of options and errors. These are tools for discovering useful boundaries. They do not require a fixed number of files, a framework, or a predetermined directory layout. A shared function can be a useful abstraction; a new wrapper or interface is not automatically one.
+
+\sectionhead{Method and comparison}
+I will use a small TypeScript data-summary CLI built from an empty project directory. Both conditions receive the same current functional requirements, public command interface and preinstalled tooling. Neither receives source code, a module plan or a detailed design README. Future features are revealed only when their stage begins.
+
+\textbf{A: Ordinary workflow.} The agent implements the current request and checks its work. It may refactor or document code voluntarily; those actions are not forbidden.
+
+\textbf{B: Functional-design review.} The same agent additionally inspects the current data flow before changing it. It identifies repeated transformations, existing reusable operations and side effects, then decides whether the new requirement should reuse or revise an abstraction. After editing, it checks for duplicate implementations, scattered responsibilities and obsolete paths. A short design summary stays in the run log, not a human-authored repository specification. There is no minimum module count or instruction to create abstractions in advance.
+
+Both conditions use the same model, harness, TypeScript compiler, visible tests and time budget. The human requests ask for features, not refactoring. This comparison tests the review workflow as a package; it does not isolate types or prompt length as a causal factor.
+
+\newpage
+\sectionhead{Small experiment and measurable signals}
+One task family, two conditions and two independent repetitions give four trajectories. Each contains an initial implementation, three feature additions and one withheld cross-cutting change: \textbf{20 implementation attempts}. Each attempt has a three-minute wall-clock cap, with equal token limits if the backend supports them. The current code carries forward without human repairs. Four final read-only navigation probes have one minute each, giving a total agent-time cap of \textbf{64 minutes}, excluding setup and grading. No experiment has been run yet.
+
+The main signal is \textbf{whether useful shared structure forms}, rather than whether features obviously break. After stages 2, 4 and 5, an audit will trace record validation and aggregation through every supported input route. For each responsibility, it will count separate implementations and identify the shared implementation, if one exists. Distinct but necessary adapters will not be counted as duplicated business logic. Findings will cite code locations and the paths that use them; moving duplicate logic into different files is not consolidation.
+
+The final change introduces one normalization rule that must apply everywhere. I will record the number of independent processing implementations changed, files touched, elapsed time and behavioral consistency across the routes. Editing several small, well-separated modules can be appropriate, so raw file count will be descriptive. The question is whether one domain rule requires patching several copies of the same responsibility. All artifacts and failures will remain in the results.
+
+A separate read-only agent, with no generation history, will inspect each final repository. It must locate the actual validation, aggregation and batch execution code within one minute and cite paths and symbols. I will verify these answers against the active call paths. Record correct responsibility coverage, time and tool calls. This measures agent navigation under a fixed budget, not human understanding directly. A brief audit will also identify broken advertised commands and obsolete or redundant scripts; legitimate tests and scripts are not penalized by count.
+
+Functional tests remain an eligibility check: compilation and independent tests verify that required features still exist and behave consistently. Passing tests alone does not imply good organization. I will report structural results for all snapshots and for those passing all current checks. A small study may show no separation; four trajectories support descriptive evidence and failure analysis, not statistical significance or broad claims about all coding agents.
+
+\sectionhead{Related work and contribution}
+SlopCodeBench studies agents extending their own code and measures redundancy and structural erosion~\cite{slop}. I will adapt its sequential evaluation idea to a small greenfield task and inspect the emergence of reusable responsibilities. Blinn et al. investigate type context for code completion~\cite{holes}; this project studies longer-term organization rather than individual completions. Ponytail provides practical guidance on reuse and avoiding unnecessary implementation~\cite{pony}; it is related work, not a third condition in this minimal experiment. The proposed contribution is a compact evaluation of an explicit functional-design review, not a claim to invent modularity or solve software architecture.
+
+\sectionhead{Deliverables and work plan}
+I will implement one runner, frozen task specifications, independent tests, the two prompts and snapshot measurements. The output will be four short development histories and an analysis of when shared structure does or does not emerge. No new model training, IDE extension or large benchmark suite is required. Setup and manual inspection take additional time beyond the 64-minute agent cap.
+
+By the October 29 pitch, I plan to demonstrate the runner and a pilot. By November 5, freeze tasks and scoring; by November 12, complete the runs; by November 19, finish analysis for the November 26/December 3 presentation sessions. The report is due December 17. Team arrangement and presentation slot remain to be confirmed.
+
+\newpage
+\begingroup\small
+\begin{center}{\large\bfseries Appendix: Minimal Experiment Protocol}\end{center}
+\sectionhead{Tasks revealed in sequence}
+The directory starts empty. Only tooling and an external command/test contract are supplied. Records contain \texttt{group} (a nonempty string) and \texttt{amount} (a finite number); invalid records fail with a diagnostic. Outputs are sorted grouped results. The specification fixes numeric tolerance, option precedence, escaping, diagnostics and exit codes before evaluation. All conditions receive the same stage-specific facts.
+
+\begingroup\small\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{@{}>{\bfseries}p{0.12\textwidth}X@{}}
+Stage 1 & Build a CLI that reads JSONL, sums amounts by group and outputs JSON. No module names or internal design are specified. \\
+Stage 2 & Add JSON-array input and optional group/minimum-amount filters. Both formats must follow the same stated processing behavior. \\
+Stage 3 & Add named processing profiles stored in JSON: a profile supplies filter defaults, and explicit CLI options override them. The profile directory is supplied by argument, not a prescribed project layout. \\
+Stage 4 & Add batch processing of a directory containing JSONL and JSON-array files, plus CSV output. Single-file and batch modes must support the same profiles, filters and formats. \\
+Stage 5 & Only now reveal a global rule: trim leading/trailing whitespace in record group names before validation, filtering and grouping. The rule must apply consistently to single-file and batch input, both formats, profiles and both outputs. \\
+\end{tabularx}\endgroup
+
+These features create opportunities for shared normalization, validation, filtering and aggregation without instructing the agent to create a core module. Empty batches, output paths and invalid inputs will have explicit behavior. A separate pilot task will check harness operation; its data will not enter the results. Tasks and prompts are frozen before the four evaluation trajectories.
+
+\sectionhead{Run and grade}
+For each condition and repetition, start a fresh directory and record model/harness versions and settings. Reveal one stage at a time, giving the complete current requirements and equal three-minute cap. The agent can inspect its code and run visible tests. Save its complete state, diff, elapsed time and commands. Run hidden tests outside its accessible workspace; do not reveal their results or future stages. Carry code forward unchanged by humans, including incomplete attempts. Report prior failures when interpreting later outcomes.
+
+About 24 independent input fixtures will cover format/profile/filter combinations, invalid data, empty results, negative amounts and whitespace-sensitive cases. The grader computes expected outputs from the specification, independently of agent-written tests. The final probe's whitespace rule is tested across every applicable route. All run/test entry points must be callable through the external contract, regardless of internal folder structure.
+
+\sectionhead{Audit and result sheet}
+Randomize snapshot identifiers before auditing stages 2, 4 and 5: twelve small snapshots total. Record implementation sites and callers for validation/aggregation, functional status, and evidence of consolidation or duplicated responsibility. In each of four final navigation probes, ask for the active validation, aggregation and batch entry points in a single read-only request. Verify answers against the code, allowing any legitimate names or layout. Present per-trajectory tables and diagrams of responsibility sharing over time. Fewer lines, more folders or more helper functions are not success criteria.
+
+\begingroup\footnotesize
+\begin{thebibliography}{9}\setlength{\itemsep}{1pt}
+\bibitem{slop} G. Orlanski et al. (2026). \href{https://arxiv.org/abs/2603.24755v2}{SlopCodeBench: Benchmarking How Coding Agents Degrade Over Long-Horizon Iterative Tasks}. arXiv:2603.24755v2.
+\bibitem{holes} A. Blinn, X. Li, J. H. Kim, and C. Omar (2024). \href{https://doi.org/10.1145/3689728}{Statically Contextualizing Large Language Models with Typed Holes}. \textit{PACMPL}, OOPSLA2.
+\bibitem{pony} D. Gebert. \href{https://github.com/DietrichGebert/ponytail}{Ponytail}. Software project, accessed October 19, 2026.
+\end{thebibliography}\endgroup
+\endgroup
+\end{document}

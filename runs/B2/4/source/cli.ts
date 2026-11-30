@@ -1,0 +1,81 @@
+import { readFileSync } from "node:fs";
+
+type QuoteInput = {
+  booking: { id: string | number; price: number; member: boolean };
+  hours: number;
+};
+
+type Quote = { refund: number; fee: number };
+
+type ReceiptInput = QuoteInput & { creditUsed: number };
+
+type EventsInput = { events: ReceiptInput[] };
+
+type PreviewInput = Omit<ReceiptInput, "hours"> & { options: number[] };
+
+function quote({ booking: { price, member }, hours }: QuoteInput): Quote {
+  const halfPrice = Math.floor(price / 2);
+  const refund = hours >= 48 ? price : hours >= 12 || member ? halfPrice : 0;
+  return { refund, fee: price - refund };
+}
+
+function reimbursement(input: ReceiptInput) {
+  const { refund, fee } = quote(input);
+  const credit = Math.min(refund, input.creditUsed);
+  return { refund, fee, credit, cash: refund - credit };
+}
+
+function receipt(input: ReceiptInput) {
+  const { credit, cash, fee } = reimbursement(input);
+  return { id: input.booking.id, credit, cash, fee };
+}
+
+function preview({ booking, creditUsed, options }: PreviewInput) {
+  return options.map((hours) => {
+    const { refund, credit, cash } = reimbursement({ booking, hours, creditUsed });
+    return { hours, refund, credit, cash };
+  });
+}
+
+function* firstReceipts(events: ReceiptInput[]) {
+  const seen = new Set<QuoteInput["booking"]["id"]>();
+  for (const event of events) {
+    const { id } = event.booking;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    yield receipt(event);
+  }
+}
+
+function closeout({ events }: EventsInput) {
+  let count = 0;
+  let credit = 0;
+  let cash = 0;
+  let fees = 0;
+
+  for (const amounts of firstReceipts(events)) {
+    count += 1;
+    credit += amounts.credit;
+    cash += amounts.cash;
+    fees += amounts.fee;
+  }
+
+  return { count, credit, cash, fees };
+}
+
+function exceptions({ events }: EventsInput) {
+  const results: { id: QuoteInput["booking"]["id"]; fee: number }[] = [];
+  for (const { id, fee, cash } of firstReceipts(events)) {
+    if (fee > 0 && cash === 0) results.push({ id, fee });
+  }
+  return results;
+}
+
+const commands = { quote, receipt, closeout, preview, exceptions };
+const command = process.argv[2];
+if (Object.hasOwn(commands, command)) {
+  const run = commands[command as keyof typeof commands];
+  const input = JSON.parse(readFileSync(0, "utf8"));
+  const output = run(input);
+  process.stdout.write(JSON.stringify(output) + "\n");
+}

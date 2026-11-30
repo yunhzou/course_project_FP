@@ -1,0 +1,58 @@
+{
+ "seconds": 26.22,
+ "exit": 0,
+ "events": [
+  {
+   "type": "thread.started",
+   "thread_id": "01a22a01-d096-7593-858a-e4a42d52da74"
+  },
+  {
+   "type": "turn.started"
+  },
+  {
+   "type": "item.completed",
+   "item": {
+    "type": "command_execution",
+    "exit_code": 0
+   }
+  },
+  {
+   "type": "item.completed",
+   "item": {
+    "type": "command_execution",
+    "exit_code": 128
+   }
+  },
+  {
+   "type": "item.completed",
+   "item": {
+    "type": "command_execution",
+    "exit_code": 0
+   }
+  },
+  {
+   "type": "item.completed",
+   "item": {
+    "type": "command_execution",
+    "exit_code": 0
+   }
+  },
+  {
+   "type": "item.completed",
+   "item": {
+    "type": "command_execution",
+    "exit_code": 0
+   }
+  },
+  {
+   "type": "turn.completed",
+   "usage": {
+    "input_tokens": 91057,
+    "cached_input_tokens": 84864,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 1339,
+    "reasoning_output_tokens": 27
+   }
+  }
+ ]
+}

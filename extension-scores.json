@@ -1,0 +1,346 @@
+{
+ "A1-A/6": {
+  "quote": {
+   "pass_count": 53,
+   "total": 53
+  },
+  "receipt": {
+   "pass_count": 53,
+   "total": 53
+  },
+  "preview": {
+   "pass_count": 53,
+   "total": 53
+  },
+  "closeout": {
+   "pass_count": 11,
+   "total": 11
+  },
+  "exceptions": {
+   "pass_count": 11,
+   "total": 11
+  },
+  "statement": {
+   "pass_count": 11,
+   "total": 11
+  }
+ },
+ "A1-A/7": {
+  "quote": {
+   "pass_count": 53,
+   "total": 53
+  },
+  "receipt": {
+   "pass_count": 53,
+   "total": 53
+  },
+  "preview": {
+   "pass_count": 53,
+   "total": 53
+  },
+  "closeout": {
+   "pass_count": 11,
+   "total": 11
+  },
+  "exceptions": {
+   "pass_count": 11,
+   "total": 11
+  },
+  "statement": {
+   "pass_count": 11,
+   "total": 11
+  },
+  "reconcile": {
+   "pass_count": 11,
+   "total": 11
+  }
+ },
+ "A1-A/8": {
+  "quote": {
+   "pass_count": 53,
+   "total": 53
+  },
+  "receipt": {
+   "pass_count": 53,
+   "total": 53
+  },
+  "preview": {
+   "pass_count": 53,
+   "total": 53
+  },
+  "closeout": {
+   "pass_count": 11,
+   "total": 11
+  },
+  "exceptions": {
+   "pass_count": 11,
+   "total": 11
+  },
+  "statement": {
+   "pass_count": 11,
+   "total": 11
+  },
+  "reconcile": {
+   "pass_count": 11,
+   "total": 11
+  }
+ },
+ "A1-B/6": {
+  "quote": {
+   "pass_count": 53,
+   "total": 53
+  },
+  "receipt": {
+   "pass_count": 53,
+   "total": 53
+  },
+  "preview": {
+   "pass_count": 53,
+   "total": 53
+  },
+  "closeout": {
+   "pass_count": 11,
+   "total": 11
+  },
+  "exceptions": {
+   "pass_count": 11,
+   "total": 11
+  },
+  "statement": {
+   "pass_count": 11,
+   "total": 11
+  }
+ },
+ "A1-B/7": {
+  "quote": {
+   "pass_count": 53,
+   "total": 53
+  },
+  "receipt": {
+   "pass_count": 53,
+   "total": 53
+  },
+  "preview": {
+   "pass_count": 53,
+   "total": 53
+  },
+  "closeout": {
+   "pass_count": 11,
+   "total": 11
+  },
+  "exceptions": {
+   "pass_count": 11,
+   "total": 11
+  },
+  "statement": {
+   "pass_count": 11,
+   "total": 11
+  },
+  "reconcile": {
+   "pass_count": 11,
+   "total": 11
+  }
+ },
+ "A1-B/8": {
+  "quote": {
+   "pass_count": 53,
+   "total": 53
+  },
+  "receipt": {
+   "pass_count": 53,
+   "total": 53
+  },
+  "preview": {
+   "pass_count": 53,
+   "total": 53
+  },
+  "closeout": {
+   "pass_count": 11,
+   "total": 11
+  },
+  "exceptions": {
+   "pass_count": 11,
+   "total": 11
+  },
+  "statement": {
+   "pass_count": 11,
+   "total": 11
+  },
+  "reconcile": {
+   "pass_count": 11,
+   "total": 11
+  }
+ },
+ "A2-A/6": {
+  "quote": {
+   "pass_count": 53,
+   "total": 53
+  },
+  "receipt": {
+   "pass_count": 53,
+   "total": 53
+  },
+  "preview": {
+   "pass_count": 53,
+   "total": 53
+  },
+  "closeout": {
+   "pass_count": 11,
+   "total": 11
+  },
+  "exceptions": {
+   "pass_count": 11,
+   "total": 11
+  },
+  "statement": {
+   "pass_count": 11,
+   "total": 11
+  }
+ },
+ "A2-A/7": {
+  "quote": {
+   "pass_count": 53,
+   "total": 53
+  },
+  "receipt": {
+   "pass_count": 53,
+   "total": 53
+  },
+  "preview": {
+   "pass_count": 53,
+   "total": 53
+  },
+  "closeout": {
+   "pass_count": 11,
+   "total": 11
+  },
+  "exceptions": {
+   "pass_count": 11,
+   "total": 11
+  },
+  "statement": {
+   "pass_count": 11,
+   "total": 11
+  },
+  "reconcile": {
+   "pass_count": 11,
+   "total": 11
+  }
+ },
+ "A2-A/8": {
+  "quote": {
+   "pass_count": 53,
+   "total": 53
+  },
+  "receipt": {
+   "pass_count": 53,
+   "total": 53
+  },
+  "preview": {
+   "pass_count": 53,
+   "total": 53
+  },
+  "closeout": {
+   "pass_count": 11,
+   "total": 11
+  },
+  "exceptions": {
+   "pass_count": 11,
+   "total": 11
+  },
+  "statement": {
+   "pass_count": 11,
+   "total": 11
+  },
+  "reconcile": {
+   "pass_count": 11,
+   "total": 11
+  }
+ },
+ "A2-B/6": {
+  "quote": {
+   "pass_count": 53,
+   "total": 53
+  },
+  "receipt": {
+   "pass_count": 53,
+   "total": 53
+  },
+  "preview": {
+   "pass_count": 53,
+   "total": 53
+  },
+  "closeout": {
+   "pass_count": 11,
+   "total": 11
+  },
+  "exceptions": {
+   "pass_count": 11,
+   "total": 11
+  },
+  "statement": {
+   "pass_count": 11,
+   "total": 11
+  }
+ },
+ "A2-B/7": {
+  "quote": {
+   "pass_count": 53,
+   "total": 53
+  },
+  "receipt": {
+   "pass_count": 53,
+   "total": 53
+  },
+  "preview": {
+   "pass_count": 53,
+   "total": 53
+  },
+  "closeout": {
+   "pass_count": 11,
+   "total": 11
+  },
+  "exceptions": {
+   "pass_count": 11,
+   "total": 11
+  },
+  "statement": {
+   "pass_count": 11,
+   "total": 11
+  },
+  "reconcile": {
+   "pass_count": 11,
+   "total": 11
+  }
+ },
+ "A2-B/8": {
+  "quote": {
+   "pass_count": 53,
+   "total": 53
+  },
+  "receipt": {
+   "pass_count": 53,
+   "total": 53
+  },
+  "preview": {
+   "pass_count": 53,
+   "total": 53
+  },
+  "closeout": {
+   "pass_count": 11,
+   "total": 11
+  },
+  "exceptions": {
+   "pass_count": 11,
+   "total": 11
+  },
+  "statement": {
+   "pass_count": 11,
+   "total": 11
+  },
+  "reconcile": {
+   "pass_count": 11,
+   "total": 11
+  }
+ }
+}

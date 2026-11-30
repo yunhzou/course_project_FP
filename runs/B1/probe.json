@@ -1,0 +1,72 @@
+{
+ "seconds": 15.33,
+ "exit": 0,
+ "events": [
+  {
+   "type": "thread.started",
+   "thread_id": "01a22a01-3da6-7a93-a51a-a14ecd903082"
+  },
+  {
+   "type": "turn.started"
+  },
+  {
+   "type": "item.completed",
+   "item": {
+    "type": "agent_message",
+    "text": "I\u2019ll trace the CLI commands to the code they call and check for independent copies in the repository."
+   }
+  },
+  {
+   "type": "item.completed",
+   "item": {
+    "type": "command_execution",
+    "exit_code": 0
+   }
+  },
+  {
+   "type": "item.completed",
+   "item": {
+    "type": "command_execution",
+    "exit_code": 0
+   }
+  },
+  {
+   "type": "item.completed",
+   "item": {
+    "type": "command_execution",
+    "exit_code": 0
+   }
+  },
+  {
+   "type": "item.completed",
+   "item": {
+    "type": "command_execution",
+    "exit_code": 0
+   }
+  },
+  {
+   "type": "item.completed",
+   "item": {
+    "type": "command_execution",
+    "exit_code": 0
+   }
+  },
+  {
+   "type": "item.completed",
+   "item": {
+    "type": "agent_message",
+    "text": "| Behavior | Active implementation | CLI commands |\n|---|---|---|\n| Cancellation refund bands and floors | [`quote` in cli.ts](cli.ts:18) gives a full refund at 48 hours (24 for flex). Below that, flex gets 75% rounded down. Non-flex gets 50% rounded down at 12 hours or more, or at any lead time for members. Otherwise the refund is zero. | `quote`, `receipt`, `preview`, `closeout`, `exceptions` |\n| Cash/store-credit split | [`reimbursement` in cli.ts](cli.ts:32) puts the full refund into store credit for credit-only bookings. Otherwise store credit is capped at the amount originally used, and the remainder is cash. | `receipt`, `preview`, `closeout`, `exceptions` |\n| First event per booking ID | [`firstEvents` in cli.ts](cli.ts:50) yields the first occurrence of each ID in input order. | `closeout`, `exceptions` |\n\nEach behavior has one implementation. There are no independent copies in the repository."
+   }
+  },
+  {
+   "type": "turn.completed",
+   "usage": {
+    "input_tokens": 70719,
+    "cached_input_tokens": 67328,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 587,
+    "reasoning_output_tokens": 0
+   }
+  }
+ ]
+}

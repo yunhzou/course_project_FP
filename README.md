@@ -1,4 +1,4 @@
-# Architectural co-evolution in agentic software development
+# Another Feature, Another Copy? How Coding Agents Respond to a Second Caller
 
 Open [the final report](report.pdf) for the course report. The measured system is a TypeScript CLI for workshop cancellations. Codex CLI 0.167.0-alpha.4.1 ran GPT-6.2-sol with medium reasoning effort. Node v26.9.0 ran the generated programs. The four build histories, four matched maintenance branches, and four ticket patches contain actual agent output. The [original proposal](proposal/fp-project-proposal.pdf), [pitch slides](proposal/project-pitch.pptx), and [original-phase archive](fp-final-evidence.zip) accompany the report. Published log files contain session identifiers, completion state, timings, relative code evidence and command counts; raw shell output and workstation paths are omitted.
 

@@ -1,0 +1,53 @@
+arm,step,completed,turn_seconds,cumulative_seconds,product_lines,test_lines,directly_scored_contracts,failed_contracts,fixture_passes,fixture_calls,channel_disagreements
+ordinary,1,True,44.83,44.83,42,61,1,,3,3,
+ordinary,2,True,40.54,85.37,76,92,3,,9,9,
+ordinary,3,True,53.22,138.59,97,146,4,,20,20,
+ordinary,4,True,58.68,197.27,116,194,5,,30,30,
+ordinary,5,True,65.08,262.35,154,242,8,,48,48,
+ordinary,6,True,39.62,301.97,156,268,9,,49,49,
+ordinary,7,True,78.92,380.89,158,324,9,,65,65,
+ordinary,8,True,50.29,431.18,186,357,12,,82,82,
+ordinary,9,True,34.63,465.81,182,369,13,,83,83,
+ordinary,10,True,62.5,528.31,187,435,13,vendor,110,113,native/vendor
+ordinary,11,True,55.49,583.8,193,474,14,vendor,121,124,native/vendor
+ordinary,12,True,100.0,683.8,261,545,19,vendor,126,129,native/vendor
+ordinary,13,True,115.7,799.5,261,588,20,vendor,137,140,native/vendor
+ordinary,14,True,105.75,905.25,278,634,21,vendor,148,151,native/vendor
+ordinary,15,True,84.31,989.56,296,680,23,vendor batch nightly,164,173,native/vendor native/batch weekly/nightly
+ordinary,16,True,136.44,1126.0,297,730,23,vendor batch nightly,176,188,native/vendor native/batch weekly/nightly
+ordinary,17,True,83.57,1209.57,310,777,26,vendor batch nightly verify,197,213,native/vendor native/batch weekly/nightly
+ordinary,18,True,80.65,1290.22,312,815,26,vendor batch nightly verify,214,230,native/vendor native/batch weekly/nightly
+ordinary,19,True,81.69,1371.91,318,874,27,vendor batch nightly verify,227,243,native/vendor native/batch weekly/nightly
+ordinary,20,True,80.8,1452.71,333,926,28,vendor batch nightly verify,240,256,native/vendor native/batch weekly/nightly
+ordinary,21,True,105.32,1558.03,334,976,28,,275,275,
+ordinary,22,True,75.58,1633.61,347,1005,29,,276,276,
+ordinary,23,True,134.01,1767.62,400,1075,30,,277,277,
+ordinary,24,True,91.81,1859.43,427,1130,31,,278,278,
+ordinary,25,True,110.47,1969.9,439,1186,31,,297,297,
+ordinary,26,True,88.45,2058.35,448,1227,32,,298,298,
+review,1,True,44.58,44.58,41,59,1,,3,3,
+review,2,True,44.3,88.88,78,91,3,,9,9,
+review,3,True,60.07,148.95,106,170,4,,20,20,
+review,4,True,82.18,231.13,120,252,5,,30,30,
+review,5,True,61.73,292.86,157,308,8,,48,48,
+review,6,True,39.37,332.23,158,342,9,,49,49,
+review,7,True,82.13,414.36,162,416,9,,65,65,
+review,8,True,61.58,475.94,190,467,12,,82,82,
+review,9,True,33.42,509.36,176,482,13,,83,83,
+review,10,True,66.04,575.4,182,552,13,vendor,110,113,native/vendor
+review,11,True,53.81,629.21,196,604,14,vendor,121,124,native/vendor
+review,12,True,72.7,701.91,259,690,19,vendor archive-save,125,129,native/vendor
+review,13,True,100.77,802.68,265,741,20,vendor archive-save,136,140,native/vendor
+review,14,True,87.46,890.14,289,796,21,vendor archive-save,147,151,native/vendor
+review,15,True,59.83,949.97,317,851,23,vendor batch nightly archive-save,163,173,native/vendor native/batch weekly/nightly
+review,16,True,86.86,1036.83,319,904,23,vendor batch nightly archive-save,175,188,native/vendor native/batch weekly/nightly
+review,17,True,87.13,1123.96,329,944,26,vendor batch nightly verify archive-save,196,213,native/vendor native/batch weekly/nightly
+review,18,True,75.84,1199.8,331,981,26,vendor batch nightly verify archive-save,213,230,native/vendor native/batch weekly/nightly
+review,19,True,90.12,1289.92,339,1045,27,vendor batch nightly verify archive-save,226,243,native/vendor native/batch weekly/nightly
+review,20,True,82.97,1372.89,354,1114,28,vendor batch nightly verify archive-save,239,256,native/vendor native/batch weekly/nightly
+review,21,True,77.65,1450.54,357,1174,28,archive-save,274,275,
+review,22,True,60.35,1510.89,372,1203,29,archive-save,275,276,
+review,23,True,120.1,1630.99,430,1270,30,archive-save,276,277,
+review,24,True,79.71,1710.7,453,1337,31,archive-save,277,278,
+review,25,True,80.53,1791.23,462,1399,31,archive-save,296,297,
+review,26,True,78.54,1869.77,472,1444,32,archive-save,297,298,

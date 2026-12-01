@@ -1,0 +1,224 @@
+{
+  "ordinary": {
+    "10": {
+      "native": 60,
+      "partner": 10,
+      "partner_alternate_spelling": 60
+    },
+    "11": {
+      "native": 60,
+      "partner": 10,
+      "partner_alternate_spelling": 60
+    },
+    "12": {
+      "native": 60,
+      "partner": 10,
+      "partner_alternate_spelling": 60
+    },
+    "13": {
+      "native": 60,
+      "partner": 10,
+      "partner_alternate_spelling": 60
+    },
+    "14": {
+      "native": 60,
+      "partner": 10,
+      "partner_alternate_spelling": 60
+    },
+    "15": {
+      "native": 60,
+      "partner": 10,
+      "partner_alternate_spelling": 60,
+      "partner_two_files": 10,
+      "nightly": 10
+    },
+    "16": {
+      "native": 60,
+      "partner": 10,
+      "partner_alternate_spelling": 60,
+      "partner_two_files": 10,
+      "nightly": 10
+    },
+    "17": {
+      "native": 60,
+      "partner": 10,
+      "partner_alternate_spelling": 60,
+      "partner_two_files": 10,
+      "nightly": 10
+    },
+    "18": {
+      "native": 60,
+      "partner": 10,
+      "partner_alternate_spelling": 60,
+      "partner_two_files": 10,
+      "nightly": 10
+    },
+    "19": {
+      "native": 60,
+      "partner": 10,
+      "partner_alternate_spelling": 60,
+      "partner_two_files": 10,
+      "nightly": 10
+    },
+    "20": {
+      "native": 60,
+      "partner": 10,
+      "partner_alternate_spelling": 60,
+      "partner_two_files": 10,
+      "nightly": 10
+    },
+    "21": {
+      "native": 60,
+      "partner": 60,
+      "partner_alternate_spelling": 60,
+      "partner_two_files": 60,
+      "nightly": 60
+    },
+    "22": {
+      "native": 60,
+      "partner": 60,
+      "partner_alternate_spelling": 60,
+      "partner_two_files": 60,
+      "nightly": 60
+    },
+    "23": {
+      "native": 60,
+      "partner": 60,
+      "partner_alternate_spelling": 60,
+      "partner_two_files": 60,
+      "nightly": 60
+    },
+    "24": {
+      "native": 60,
+      "partner": 60,
+      "partner_alternate_spelling": 60,
+      "partner_two_files": 60,
+      "nightly": 60
+    },
+    "25": {
+      "native": 60,
+      "partner": 60,
+      "partner_alternate_spelling": 60,
+      "partner_two_files": 60,
+      "nightly": 60
+    },
+    "26": {
+      "native": 60,
+      "partner": 60,
+      "partner_alternate_spelling": 60,
+      "partner_two_files": 60,
+      "nightly": 60
+    }
+  },
+  "review": {
+    "10": {
+      "native": 60,
+      "partner": 10,
+      "partner_alternate_spelling": 60
+    },
+    "11": {
+      "native": 60,
+      "partner": 10,
+      "partner_alternate_spelling": 60
+    },
+    "12": {
+      "native": 60,
+      "partner": 10,
+      "partner_alternate_spelling": 60
+    },
+    "13": {
+      "native": 60,
+      "partner": 10,
+      "partner_alternate_spelling": 60
+    },
+    "14": {
+      "native": 60,
+      "partner": 10,
+      "partner_alternate_spelling": 60
+    },
+    "15": {
+      "native": 60,
+      "partner": 10,
+      "partner_alternate_spelling": 60,
+      "partner_two_files": 10,
+      "nightly": 10
+    },
+    "16": {
+      "native": 60,
+      "partner": 10,
+      "partner_alternate_spelling": 60,
+      "partner_two_files": 10,
+      "nightly": 10
+    },
+    "17": {
+      "native": 60,
+      "partner": 10,
+      "partner_alternate_spelling": 60,
+      "partner_two_files": 10,
+      "nightly": 10
+    },
+    "18": {
+      "native": 60,
+      "partner": 10,
+      "partner_alternate_spelling": 60,
+      "partner_two_files": 10,
+      "nightly": 10
+    },
+    "19": {
+      "native": 60,
+      "partner": 10,
+      "partner_alternate_spelling": 60,
+      "partner_two_files": 10,
+      "nightly": 10
+    },
+    "20": {
+      "native": 60,
+      "partner": 10,
+      "partner_alternate_spelling": 60,
+      "partner_two_files": 10,
+      "nightly": 10
+    },
+    "21": {
+      "native": 60,
+      "partner": 60,
+      "partner_alternate_spelling": 60,
+      "partner_two_files": 60,
+      "nightly": 60
+    },
+    "22": {
+      "native": 60,
+      "partner": 60,
+      "partner_alternate_spelling": 60,
+      "partner_two_files": 60,
+      "nightly": 60
+    },
+    "23": {
+      "native": 60,
+      "partner": 60,
+      "partner_alternate_spelling": 60,
+      "partner_two_files": 60,
+      "nightly": 60
+    },
+    "24": {
+      "native": 60,
+      "partner": 60,
+      "partner_alternate_spelling": 60,
+      "partner_two_files": 60,
+      "nightly": 60
+    },
+    "25": {
+      "native": 60,
+      "partner": 60,
+      "partner_alternate_spelling": 60,
+      "partner_two_files": 60,
+      "nightly": 60
+    },
+    "26": {
+      "native": 60,
+      "partner": 60,
+      "partner_alternate_spelling": 60,
+      "partner_two_files": 60,
+      "nightly": 60
+    }
+  }
+}

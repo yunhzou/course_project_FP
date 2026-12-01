@@ -1,0 +1,4 @@
+[
+"Our payroll partner sent a sample of the real feed. They call the timecard revision field \"amendment\". For ticket t, {duration:60,amendment:2} followed by {duration:10,amendment:1} must pay the 60-minute version. Finance wants real feed uploads, batched files and the nightly payroll run to use that version. Preserve the native ledger contract and check your work.",
+"The payroll vendor rolled out a second field called \"rev\". On partner cards it is the vendor catalog revision and has nothing to do with the timecard revision. A missing amendment counts as zero even when rev is present. When both are present only amendment can affect which timecard wins. Native ledger entries still use rev for timecard revisions. Bring current behavior, examples and tests into line with this contract."
+]

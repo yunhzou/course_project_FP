@@ -1,0 +1,241 @@
+{
+ "contracts": {
+  "statement": [
+   15,
+   15
+  ],
+  "vendor": [
+   15,
+   15
+  ],
+  "workers": [
+   15,
+   15
+  ],
+  "audit": [
+   15,
+   15
+  ],
+  "days": [
+   15,
+   15
+  ],
+  "close": [
+   15,
+   15
+  ],
+  "weekly": [
+   15,
+   15
+  ],
+  "issued": [
+   15,
+   15
+  ],
+  "frozen-v1": [
+   15,
+   15
+  ],
+  "difference": [
+   15,
+   15
+  ],
+  "preview": [
+   15,
+   15
+  ],
+  "frozen-v2": [
+   15,
+   15
+  ],
+  "explain": [
+   15,
+   15
+  ],
+  "batch": [
+   15,
+   15
+  ],
+  "nightly": [
+   15,
+   15
+  ],
+  "verify": [
+   15,
+   15
+  ],
+  "verify-empty-partner": [
+   15,
+   15
+  ],
+  "chargebacks": [
+   15,
+   15
+  ],
+  "waterfall": [
+   15,
+   15
+  ],
+  "verify-offsetting": [
+   1,
+   1
+  ],
+  "transfer-preview": [
+   1,
+   1
+  ],
+  "frozen-v1-rounding": [
+   1,
+   1
+  ],
+  "historical-dispute": [
+   1,
+   1
+  ],
+  "retired-vendor": [
+   1,
+   1
+  ],
+  "archive-save": [
+   0,
+   1
+  ],
+  "archive-collision": [
+   1,
+   1
+  ],
+  "archive-race": [
+   1,
+   1
+  ],
+  "archive-show": [
+   1,
+   1
+  ],
+  "archive-diff": [
+   1,
+   1
+  ],
+  "archive-inspect": [
+   1,
+   1
+  ],
+  "archive-index": [
+   1,
+   1
+  ]
+ },
+ "pairs": {
+  "native/vendor": [
+   15,
+   15
+  ],
+  "native/batch": [
+   15,
+   15
+  ],
+  "monthly/weekly": [
+   15,
+   15
+  ],
+  "weekly/nightly": [
+   15,
+   15
+  ]
+ },
+ "examples": {
+  "archive-save": {
+   "scenario": "sample",
+   "request": "SAVE with rounding fixture",
+   "expected": {
+    "version": 3,
+    "period": "2026-12",
+    "rows": [
+     {
+      "site": "HQ",
+      "id": "anchor",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 479,
+      "rate": 60,
+      "pay": 479
+     },
+     {
+      "site": "HQ",
+      "id": "cross",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 2,
+      "rate": 20,
+      "pay": 1
+     },
+     {
+      "site": "HQ",
+      "id": "third",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 1,
+      "rate": 20,
+      "pay": 0
+     },
+     {
+      "site": "HQ",
+      "id": "another",
+      "worker": "Bea",
+      "day": "2026-12-01",
+      "minutes": 1,
+      "rate": 20,
+      "pay": 0
+     }
+    ],
+    "total": 480
+   },
+   "actual": {
+    "snapshot": {
+     "version": 3,
+     "period": "2026-12",
+     "rows": [
+      {
+       "id": "anchor",
+       "site": "HQ",
+       "worker": "Sam",
+       "day": "2026-12-01",
+       "minutes": 479,
+       "rate": 60,
+       "pay": 479
+      },
+      {
+       "id": "cross",
+       "site": "HQ",
+       "worker": "Sam",
+       "day": "2026-12-01",
+       "minutes": 2,
+       "rate": 20,
+       "pay": 1
+      },
+      {
+       "id": "third",
+       "site": "HQ",
+       "worker": "Sam",
+       "day": "2026-12-01",
+       "minutes": 1,
+       "rate": 20,
+       "pay": 0
+      },
+      {
+       "id": "another",
+       "site": "HQ",
+       "worker": "Bea",
+       "day": "2026-12-01",
+       "minutes": 1,
+       "rate": 20,
+       "pay": 0
+      }
+     ],
+     "total": 480
+    }
+   }
+  }
+ },
+ "disagreements": {}
+}

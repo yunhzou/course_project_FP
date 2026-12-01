@@ -1,0 +1,18 @@
+{
+  "amendment/ingest": 60,
+  "amendment/batch": 60,
+  "amendment/nightly": 60,
+  "rev_only/ingest": 60,
+  "rev_only/batch": 60,
+  "rev_only/nightly": 60,
+  "both_conflict/ingest": 60,
+  "both_conflict/batch": 60,
+  "both_conflict/nightly": 60,
+  "missing_amendment/ingest": 60,
+  "missing_amendment/batch": 60,
+  "missing_amendment/nightly": 60,
+  "both_missing/ingest": 10,
+  "both_missing/batch": 10,
+  "both_missing/nightly": 10,
+  "native": 60
+}

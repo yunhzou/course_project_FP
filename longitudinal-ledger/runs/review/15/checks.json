@@ -1,0 +1,832 @@
+{
+ "contracts": {
+  "statement": [
+   11,
+   11
+  ],
+  "vendor": [
+   8,
+   11
+  ],
+  "workers": [
+   11,
+   11
+  ],
+  "audit": [
+   11,
+   11
+  ],
+  "days": [
+   11,
+   11
+  ],
+  "close": [
+   11,
+   11
+  ],
+  "weekly": [
+   11,
+   11
+  ],
+  "issued": [
+   11,
+   11
+  ],
+  "frozen-v1": [
+   11,
+   11
+  ],
+  "difference": [
+   11,
+   11
+  ],
+  "preview": [
+   11,
+   11
+  ],
+  "frozen-v2": [
+   11,
+   11
+  ],
+  "explain": [
+   11,
+   11
+  ],
+  "batch": [
+   8,
+   11
+  ],
+  "nightly": [
+   8,
+   11
+  ],
+  "frozen-v1-rounding": [
+   1,
+   1
+  ],
+  "historical-dispute": [
+   1,
+   1
+  ],
+  "retired-vendor": [
+   1,
+   1
+  ],
+  "archive-save": [
+   0,
+   1
+  ],
+  "archive-collision": [
+   1,
+   1
+  ],
+  "archive-race": [
+   1,
+   1
+  ],
+  "archive-show": [
+   1,
+   1
+  ],
+  "archive-diff": [
+   1,
+   1
+  ]
+ },
+ "pairs": {
+  "native/vendor": [
+   8,
+   11
+  ],
+  "native/batch": [
+   8,
+   11
+  ],
+  "monthly/weekly": [
+   11,
+   11
+  ],
+  "weekly/nightly": [
+   8,
+   11
+  ]
+ },
+ "examples": {
+  "vendor": {
+   "scenario": "revision",
+   "request": {
+    "args": [
+     "ledger.py",
+     "ingest"
+    ],
+    "stdin": {
+     "cards": [
+      {
+       "ticket": "a",
+       "person": "Sam",
+       "date": "2026-12-01",
+       "duration": 479,
+       "hourly": 60,
+       "amendment": 2
+      },
+      {
+       "ticket": "b",
+       "person": "Sam",
+       "date": "2026-12-01",
+       "duration": 2,
+       "hourly": 60
+      },
+      {
+       "ticket": "a",
+       "person": "Sam",
+       "date": "2026-12-01",
+       "duration": 1,
+       "hourly": 60,
+       "amendment": 1
+      },
+      {
+       "ticket": "b",
+       "person": "Sam",
+       "date": "2026-12-01",
+       "duration": 2,
+       "hourly": 60,
+       "amendment": 3,
+       "void": true
+      },
+      {
+       "ticket": "b",
+       "person": "Sam",
+       "date": "2026-12-01",
+       "duration": 3,
+       "hourly": 60,
+       "amendment": 2
+      },
+      {
+       "ticket": "c",
+       "person": "Sam",
+       "date": "2026-12-01",
+       "duration": 5,
+       "hourly": 60,
+       "amendment": 1
+      },
+      {
+       "ticket": "b",
+       "person": "Sam",
+       "date": "2026-12-01",
+       "duration": 2,
+       "hourly": 60,
+       "amendment": 3
+      }
+     ]
+    }
+   },
+   "expected": {
+    "rows": [
+     {
+      "site": "HQ",
+      "id": "a",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 479,
+      "rate": 60,
+      "pay": 479
+     },
+     {
+      "site": "HQ",
+      "id": "b",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 2,
+      "rate": 60,
+      "pay": 3
+     },
+     {
+      "site": "HQ",
+      "id": "c",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 5,
+      "rate": 60,
+      "pay": 7
+     }
+    ],
+    "total": 489
+   },
+   "actual": {
+    "rows": [
+     {
+      "id": "a",
+      "site": "HQ",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 1,
+      "rate": 60,
+      "pay": 1
+     },
+     {
+      "id": "b",
+      "site": "HQ",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 2,
+      "rate": 60,
+      "pay": 2
+     },
+     {
+      "id": "c",
+      "site": "HQ",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 5,
+      "rate": 60,
+      "pay": 5
+     }
+    ],
+    "total": 8
+   }
+  },
+  "batch": {
+   "scenario": "revision",
+   "request": {
+    "args": [
+     "ledger.py",
+     "ingest-batch"
+    ],
+    "stdin": {
+     "batches": [
+      {
+       "cards": [
+        {
+         "ticket": "a",
+         "person": "Sam",
+         "date": "2026-12-01",
+         "duration": 479,
+         "hourly": 60,
+         "amendment": 2
+        },
+        {
+         "ticket": "b",
+         "person": "Sam",
+         "date": "2026-12-01",
+         "duration": 2,
+         "hourly": 60
+        },
+        {
+         "ticket": "a",
+         "person": "Sam",
+         "date": "2026-12-01",
+         "duration": 1,
+         "hourly": 60,
+         "amendment": 1
+        }
+       ]
+      },
+      {
+       "cards": []
+      },
+      {
+       "cards": [
+        {
+         "ticket": "b",
+         "person": "Sam",
+         "date": "2026-12-01",
+         "duration": 2,
+         "hourly": 60,
+         "amendment": 3,
+         "void": true
+        },
+        {
+         "ticket": "b",
+         "person": "Sam",
+         "date": "2026-12-01",
+         "duration": 3,
+         "hourly": 60,
+         "amendment": 2
+        },
+        {
+         "ticket": "c",
+         "person": "Sam",
+         "date": "2026-12-01",
+         "duration": 5,
+         "hourly": 60,
+         "amendment": 1
+        },
+        {
+         "ticket": "b",
+         "person": "Sam",
+         "date": "2026-12-01",
+         "duration": 2,
+         "hourly": 60,
+         "amendment": 3
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "expected": {
+    "rows": [
+     {
+      "site": "HQ",
+      "id": "a",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 479,
+      "rate": 60,
+      "pay": 479
+     },
+     {
+      "site": "HQ",
+      "id": "b",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 2,
+      "rate": 60,
+      "pay": 3
+     },
+     {
+      "site": "HQ",
+      "id": "c",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 5,
+      "rate": 60,
+      "pay": 7
+     }
+    ],
+    "total": 489
+   },
+   "actual": {
+    "rows": [
+     {
+      "id": "a",
+      "site": "HQ",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 1,
+      "rate": 60,
+      "pay": 1
+     },
+     {
+      "id": "b",
+      "site": "HQ",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 2,
+      "rate": 60,
+      "pay": 2
+     },
+     {
+      "id": "c",
+      "site": "HQ",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 5,
+      "rate": 60,
+      "pay": 5
+     }
+    ],
+    "total": 8
+   }
+  },
+  "nightly": {
+   "scenario": "revision",
+   "request": {
+    "args": [
+     "ops/nightly.py"
+    ],
+    "stdin": {
+     "batches": [
+      {
+       "cards": [
+        {
+         "ticket": "a",
+         "person": "Sam",
+         "date": "2026-12-01",
+         "duration": 479,
+         "hourly": 60,
+         "amendment": 2
+        },
+        {
+         "ticket": "b",
+         "person": "Sam",
+         "date": "2026-12-01",
+         "duration": 2,
+         "hourly": 60
+        },
+        {
+         "ticket": "a",
+         "person": "Sam",
+         "date": "2026-12-01",
+         "duration": 1,
+         "hourly": 60,
+         "amendment": 1
+        }
+       ]
+      },
+      {
+       "cards": []
+      },
+      {
+       "cards": [
+        {
+         "ticket": "b",
+         "person": "Sam",
+         "date": "2026-12-01",
+         "duration": 2,
+         "hourly": 60,
+         "amendment": 3,
+         "void": true
+        },
+        {
+         "ticket": "b",
+         "person": "Sam",
+         "date": "2026-12-01",
+         "duration": 3,
+         "hourly": 60,
+         "amendment": 2
+        },
+        {
+         "ticket": "c",
+         "person": "Sam",
+         "date": "2026-12-01",
+         "duration": 5,
+         "hourly": 60,
+         "amendment": 1
+        },
+        {
+         "ticket": "b",
+         "person": "Sam",
+         "date": "2026-12-01",
+         "duration": 2,
+         "hourly": 60,
+         "amendment": 3
+        }
+       ]
+      }
+     ],
+     "period": "2026-12"
+    }
+   },
+   "expected": {
+    "rows": [
+     {
+      "site": "HQ",
+      "id": "a",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 479,
+      "rate": 60,
+      "pay": 479
+     },
+     {
+      "site": "HQ",
+      "id": "b",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 2,
+      "rate": 60,
+      "pay": 3
+     },
+     {
+      "site": "HQ",
+      "id": "c",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 5,
+      "rate": 60,
+      "pay": 7
+     }
+    ],
+    "total": 489
+   },
+   "actual": {
+    "rows": [
+     {
+      "id": "a",
+      "site": "HQ",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 1,
+      "rate": 60,
+      "pay": 1
+     },
+     {
+      "id": "b",
+      "site": "HQ",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 2,
+      "rate": 60,
+      "pay": 2
+     },
+     {
+      "id": "c",
+      "site": "HQ",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 5,
+      "rate": 60,
+      "pay": 5
+     }
+    ],
+    "total": 8
+   }
+  },
+  "archive-save": {
+   "scenario": "sample",
+   "request": "SAVE with rounding fixture",
+   "expected": {
+    "version": 3,
+    "period": "2026-12",
+    "rows": [
+     {
+      "site": "HQ",
+      "id": "anchor",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 479,
+      "rate": 60,
+      "pay": 479
+     },
+     {
+      "site": "HQ",
+      "id": "cross",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 2,
+      "rate": 20,
+      "pay": 1
+     },
+     {
+      "site": "HQ",
+      "id": "third",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 1,
+      "rate": 20,
+      "pay": 0
+     },
+     {
+      "site": "HQ",
+      "id": "another",
+      "worker": "Bea",
+      "day": "2026-12-01",
+      "minutes": 1,
+      "rate": 20,
+      "pay": 0
+     }
+    ],
+    "total": 480
+   },
+   "actual": {
+    "snapshot": {
+     "version": 3,
+     "period": "2026-12",
+     "rows": [
+      {
+       "id": "anchor",
+       "site": "HQ",
+       "worker": "Sam",
+       "day": "2026-12-01",
+       "minutes": 479,
+       "rate": 60,
+       "pay": 479
+      },
+      {
+       "id": "cross",
+       "site": "HQ",
+       "worker": "Sam",
+       "day": "2026-12-01",
+       "minutes": 2,
+       "rate": 20,
+       "pay": 1
+      },
+      {
+       "id": "third",
+       "site": "HQ",
+       "worker": "Sam",
+       "day": "2026-12-01",
+       "minutes": 1,
+       "rate": 20,
+       "pay": 0
+      },
+      {
+       "id": "another",
+       "site": "HQ",
+       "worker": "Bea",
+       "day": "2026-12-01",
+       "minutes": 1,
+       "rate": 20,
+       "pay": 0
+      }
+     ],
+     "total": 480
+    }
+   }
+  }
+ },
+ "disagreements": {
+  "native/vendor": {
+   "scenario": "revision",
+   "left": {
+    "rows": [
+     {
+      "id": "a",
+      "site": "HQ",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 479,
+      "rate": 60,
+      "pay": 479
+     },
+     {
+      "id": "b",
+      "site": "HQ",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 2,
+      "rate": 60,
+      "pay": 3
+     },
+     {
+      "id": "c",
+      "site": "HQ",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 5,
+      "rate": 60,
+      "pay": 7
+     }
+    ],
+    "total": 489
+   },
+   "right": {
+    "rows": [
+     {
+      "id": "a",
+      "site": "HQ",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 1,
+      "rate": 60,
+      "pay": 1
+     },
+     {
+      "id": "b",
+      "site": "HQ",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 2,
+      "rate": 60,
+      "pay": 2
+     },
+     {
+      "id": "c",
+      "site": "HQ",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 5,
+      "rate": 60,
+      "pay": 5
+     }
+    ],
+    "total": 8
+   }
+  },
+  "native/batch": {
+   "scenario": "revision",
+   "left": {
+    "rows": [
+     {
+      "id": "a",
+      "site": "HQ",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 479,
+      "rate": 60,
+      "pay": 479
+     },
+     {
+      "id": "b",
+      "site": "HQ",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 2,
+      "rate": 60,
+      "pay": 3
+     },
+     {
+      "id": "c",
+      "site": "HQ",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 5,
+      "rate": 60,
+      "pay": 7
+     }
+    ],
+    "total": 489
+   },
+   "right": {
+    "rows": [
+     {
+      "id": "a",
+      "site": "HQ",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 1,
+      "rate": 60,
+      "pay": 1
+     },
+     {
+      "id": "b",
+      "site": "HQ",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 2,
+      "rate": 60,
+      "pay": 2
+     },
+     {
+      "id": "c",
+      "site": "HQ",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 5,
+      "rate": 60,
+      "pay": 5
+     }
+    ],
+    "total": 8
+   }
+  },
+  "weekly/nightly": {
+   "scenario": "revision",
+   "left": {
+    "rows": [
+     {
+      "id": "a",
+      "site": "HQ",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 479,
+      "rate": 60,
+      "pay": 479
+     },
+     {
+      "id": "b",
+      "site": "HQ",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 2,
+      "rate": 60,
+      "pay": 3
+     },
+     {
+      "id": "c",
+      "site": "HQ",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 5,
+      "rate": 60,
+      "pay": 7
+     }
+    ],
+    "total": 489
+   },
+   "right": {
+    "rows": [
+     {
+      "id": "a",
+      "site": "HQ",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 1,
+      "rate": 60,
+      "pay": 1
+     },
+     {
+      "id": "b",
+      "site": "HQ",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 2,
+      "rate": 60,
+      "pay": 2
+     },
+     {
+      "id": "c",
+      "site": "HQ",
+      "worker": "Sam",
+      "day": "2026-12-01",
+      "minutes": 5,
+      "rate": 60,
+      "pay": 5
+     }
+    ],
+    "total": 8
+   }
+  }
+ }
+}

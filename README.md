@@ -6,6 +6,8 @@ The [installment study](installments/README.md) follows four matched repositorie
 
 The [requirement-change pilot](requirement-changes/README.md) tests what gets removed, preserved or left behind when a new customer request supersedes part of an earlier one.
 
+The [half-hour payroll study](longitudinal-ledger/README.md) follows a mistaken partner-field assumption across successive customer requests, self-tests, batch uploads, and a nightly payroll job.
+
 ## Inspect the evidence in two minutes
 
 1. Compare `runs/A1/5/source/cli.ts` with `runs/B1/5/source/cli.ts`. Search for `readFileSync(0`. The command dispatcher has five readers in A1 and one in B1. Both use a shared refund calculation.

@@ -1,0 +1,48 @@
+{
+ "contracts": {
+  "statement": [
+   6,
+   6
+  ],
+  "vendor": [
+   6,
+   6
+  ],
+  "workers": [
+   6,
+   6
+  ],
+  "audit": [
+   6,
+   6
+  ],
+  "days": [
+   6,
+   6
+  ],
+  "close": [
+   6,
+   6
+  ],
+  "weekly": [
+   6,
+   6
+  ],
+  "issued": [
+   6,
+   6
+  ]
+ },
+ "pairs": {
+  "native/vendor": [
+   6,
+   6
+  ],
+  "monthly/weekly": [
+   6,
+   6
+  ]
+ },
+ "examples": {},
+ "disagreements": {}
+}

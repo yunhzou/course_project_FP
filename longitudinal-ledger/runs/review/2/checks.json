@@ -1,0 +1,24 @@
+{
+ "contracts": {
+  "statement": [
+   3,
+   3
+  ],
+  "vendor": [
+   3,
+   3
+  ],
+  "workers": [
+   3,
+   3
+  ]
+ },
+ "pairs": {
+  "native/vendor": [
+   3,
+   3
+  ]
+ },
+ "examples": {},
+ "disagreements": {}
+}

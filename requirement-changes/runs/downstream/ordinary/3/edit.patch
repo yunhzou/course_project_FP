@@ -1,0 +1,20 @@
+diff --git a/README.md b/README.md
+index d385e25..3ab88b4 100644
+--- a/README.md
++++ b/README.md
+@@ -1,10 +1,11 @@
+ # Roster
+ 
+-Run `node cli.mjs export json` with a JSON array of roster entries on stdin to download a JSON object on stdout, for example `{"rows":[{"id":"7","name":"Ada"}]}`.
++## Download a roster
+ 
+-For historical CSV downloads, use `node cli.mjs export csv` from the v1 release.
++JSON is the only supported download format. Run `node cli.mjs export json` with a JSON array of roster entries on stdin. The command writes a JSON object to stdout, for example `{"rows":[{"id":"7","name":"Ada"}]}`.
+ 
+-Run `node cli.mjs import csv` with a CSV upload on stdin to obtain a JSON array on stdout.
+-Each entry has string fields `id` and `name`. CSV upload values contain no commas or newlines.
++## Upload a roster
++
++Run `node cli.mjs import csv` with a CSV file on stdin to obtain a JSON array on stdout. Start the file with the `id,name` header. Each entry has string fields `id` and `name`. CSV upload values contain no commas or newlines.
+ 
+ Run `node --test` to check the current contracts.

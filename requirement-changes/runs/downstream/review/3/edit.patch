@@ -1,0 +1,62 @@
+diff --git a/README.md b/README.md
+index a65df18..4356308 100644
+--- a/README.md
++++ b/README.md
+@@ -5,6 +5,6 @@ Each roster entry has string fields `id` and `name`.
+ - `node cli.mjs export json` reads a JSON array of roster entries from stdin and writes a JSON object such as `{"rows":[{"id":"7","name":"Ada"}]}`.
+ - `node cli.mjs import csv` reads a CSV upload from stdin and writes a JSON array. CSV field values contain no commas or newlines.
+ 
+-For historical CSV downloads, run `node cli.mjs export csv` from the `v1` release with a JSON array of roster entries on stdin.
++JSON is the only supported download format. Unsupported commands and formats exit with status 2 and write nothing to stdout.
+ 
+ Run `node --test` to check the current contracts.
+diff --git a/cli.mjs b/cli.mjs
+index 5441dd2..9c17517 100644
+--- a/cli.mjs
++++ b/cli.mjs
+@@ -3,10 +3,11 @@ import { parseRows } from './csv.mjs';
+ import { renderJsonRows } from './json.mjs';
+ 
+ const [command, format] = process.argv.slice(2);
+-const input = readFileSync(0, 'utf8');
+ if (command === 'export' && format === 'json') {
+-  console.log(renderJsonRows(JSON.parse(input)));
++  const rows = JSON.parse(readFileSync(0, 'utf8'));
++  console.log(renderJsonRows(rows));
+ } else if (command === 'import' && format === 'csv') {
++  const input = readFileSync(0, 'utf8');
+   console.log(JSON.stringify(parseRows(input)));
+ } else {
+   console.error('Unsupported command or format');
+diff --git a/roster.test.mjs b/roster.test.mjs
+index eee63e7..76317ee 100644
+--- a/roster.test.mjs
++++ b/roster.test.mjs
+@@ -1,17 +1,19 @@
+ import test from 'node:test';
+ import assert from 'node:assert/strict';
+-import {execFileSync, spawnSync} from 'node:child_process';
++import { execFile, execFileSync } from 'node:child_process';
++import { promisify } from 'node:util';
+ const call = (args,input) => execFileSync(process.execPath,['cli.mjs',...args],{input,encoding:'utf8'});
+ const csv = 'id,name\n7,Ada\n';
+ const rows = [{id:'7',name:'Ada'}];
+-test('reject CSV downloads in the current CLI', () => {
+-  const result = spawnSync(process.execPath, ['cli.mjs', 'export', 'csv'], {
+-    input: JSON.stringify(rows),
+-    encoding: 'utf8',
++test('reject CSV downloads without waiting for stdin', async () => {
++  const result = promisify(execFile)(process.execPath, ['cli.mjs', 'export', 'csv'], {
++    timeout: 2000,
++  });
++  await assert.rejects(result, {
++    code: 2,
++    stdout: '',
++    stderr: 'Unsupported command or format\n',
+   });
+-  assert.equal(result.status, 2);
+-  assert.equal(result.stdout, '');
+-  assert.equal(result.stderr.trim(), 'Unsupported command or format');
+ });
+ test('download a roster as JSON', () => {
+   const downloadRows = [...rows, {id:'008',name:'Zoë'}];

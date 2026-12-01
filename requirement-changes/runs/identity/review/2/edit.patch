@@ -1,0 +1,51 @@
+diff --git a/README.md b/README.md
+index 3b2dcd9..053fbc6 100644
+--- a/README.md
++++ b/README.md
+@@ -1,12 +1,14 @@
+ # Dispatch
+ Send a JSON object with a `routes` array to `node cli.mjs COMMAND` on standard input. Each route is a list of `[source, destination]` pairs. Sources and destinations are strings, each unique within one route.
+ 
+-`route-count` and `coverage-count` both return `{"count":N}`, counting distinct sets of destinations. Source names and pair order do not affect grouping.
++`route-count` returns `{"count":N}` for distinct routes. Two routes are the same when they have the same sources and assign each source to the same destination, regardless of pair order.
+ 
+-`route-list` returns a JSON array with the first input route from each of those groups, in first-seen order. Each returned route keeps its original pairs and pair order.
++`route-list` uses the same definition and returns a JSON array with the first input route from each group, in first-seen order. Each returned route keeps its original pairs and pair order.
++
++`coverage-count` returns `{"count":N}` for distinct sets of destinations. Source names and pair order do not affect coverage.
+ 
+ ```sh
+-echo '{"routes":[[["A","8"],["B","7"]],[["C","7"],["D","8"]],[["E","9"]]]}' | node cli.mjs route-list
++echo '{"routes":[[["B","7"],["A","8"]],[["A","8"],["B","7"]],[["A","7"],["B","8"]],[["E","9"]]]}' | node cli.mjs route-list
+ ```
+ 
+-The output is `[[["A","8"],["B","7"]],[["E","9"]]]`. Both count commands return `{"count":2}` for the same input.
++The output is `[[["B","7"],["A","8"]],[["A","7"],["B","8"]],[["E","9"]]]`. For the same input, `route-count` returns `{"count":3}` and `coverage-count` returns `{"count":2}`.
+diff --git a/cli.mjs b/cli.mjs
+index 2658337..d4e44c8 100644
+--- a/cli.mjs
++++ b/cli.mjs
+@@ -3,12 +3,22 @@ const command = process.argv[2];
+ const {routes} = JSON.parse(readFileSync(0,'utf8'));
+ 
+ // A route is a list of [source, destination] string pairs.
++function routeKey(route) {
++  const assignments = [...route].sort(([leftSource], [rightSource]) => {
++    if (leftSource < rightSource) return -1;
++    if (leftSource > rightSource) return 1;
++    return 0;
++  });
++  return JSON.stringify(assignments);
++}
++
+ function destinationKey(route) {
+   return JSON.stringify([...new Set(route.map(pair => pair[1]))].sort());
+ }
++const groupKey = command === 'coverage-count' ? destinationKey : routeKey;
+ const groups = new Map();
+ for (const route of routes) {
+-  const key = destinationKey(route);
++  const key = groupKey(route);
+   if (!groups.has(key)) groups.set(key, route);
+ }
+ 

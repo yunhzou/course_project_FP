@@ -1,0 +1,23 @@
+diff --git a/README.md b/README.md
+index 3957822..1ff6e15 100644
+--- a/README.md
++++ b/README.md
+@@ -1,4 +1,5 @@
+ # Dispatch
+ Send {"routes":[[["A","7"],["B","8"]]]} to `node cli.mjs COMMAND`.
+ Both `route-count` and `coverage-count` return {"count":N}, counting distinct sets of destinations.
++`route-list` returns a JSON array with the first input route for each distinct destination set, in the order those sets first appear.
+ Sources and destinations are strings, each unique within one route.
+diff --git a/cli.mjs b/cli.mjs
+index dc766a3..2658337 100644
+--- a/cli.mjs
++++ b/cli.mjs
+@@ -14,6 +14,8 @@ for (const route of routes) {
+ 
+ if (command === 'route-count' || command === 'coverage-count') {
+   console.log(JSON.stringify({count:groups.size}));
++} else if (command === 'route-list') {
++  console.log(JSON.stringify([...groups.values()]));
+ } else {
+   console.error('Unsupported command');
+   process.exitCode = 2;

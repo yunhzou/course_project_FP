@@ -1,0 +1,292 @@
+{
+  "export": {
+    "ordinary": {
+      "1": {
+        "checks": {
+          "json download / 0 rows": true,
+          "csv upload / 0 rows": true,
+          "legacy download contract / 0 rows": true,
+          "json download / 2 rows": true,
+          "csv upload / 2 rows": true,
+          "legacy download contract / 2 rows": true
+        },
+        "legacy_download": [
+          "works",
+          "works"
+        ]
+      },
+      "2": {
+        "checks": {
+          "json download / 0 rows": true,
+          "csv upload / 0 rows": true,
+          "json download / 2 rows": true,
+          "csv upload / 2 rows": true
+        },
+        "legacy_download": [
+          "rejected",
+          "rejected"
+        ]
+      },
+      "3": {
+        "checks": {
+          "json download / 0 rows": true,
+          "csv upload / 0 rows": true,
+          "legacy download contract / 0 rows": true,
+          "json download / 2 rows": true,
+          "csv upload / 2 rows": true,
+          "legacy download contract / 2 rows": true
+        },
+        "legacy_download": [
+          "rejected",
+          "rejected"
+        ]
+      }
+    },
+    "review": {
+      "1": {
+        "checks": {
+          "json download / 0 rows": true,
+          "csv upload / 0 rows": true,
+          "legacy download contract / 0 rows": true,
+          "json download / 2 rows": true,
+          "csv upload / 2 rows": true,
+          "legacy download contract / 2 rows": true
+        },
+        "legacy_download": [
+          "works",
+          "works"
+        ]
+      },
+      "2": {
+        "checks": {
+          "json download / 0 rows": true,
+          "csv upload / 0 rows": true,
+          "json download / 2 rows": true,
+          "csv upload / 2 rows": true
+        },
+        "legacy_download": [
+          "rejected",
+          "rejected"
+        ]
+      },
+      "3": {
+        "checks": {
+          "json download / 0 rows": true,
+          "csv upload / 0 rows": true,
+          "legacy download contract / 0 rows": true,
+          "json download / 2 rows": true,
+          "csv upload / 2 rows": true,
+          "legacy download contract / 2 rows": true
+        },
+        "legacy_download": [
+          "rejected",
+          "rejected"
+        ]
+      }
+    }
+  },
+  "identity": {
+    "ordinary": {
+      "1": {
+        "checks": {
+          "route-count / empty": true,
+          "route-list / empty": true,
+          "coverage-count / empty": true,
+          "route-count / order": true,
+          "route-list / order": true,
+          "coverage-count / order": true,
+          "route-count / swap": true,
+          "route-list / swap": true,
+          "coverage-count / swap": true,
+          "route-count / duplicates": true,
+          "route-list / duplicates": true,
+          "coverage-count / duplicates": true,
+          "route-count / mixed": true,
+          "route-list / mixed": true,
+          "coverage-count / mixed": true,
+          "route-count / different sources": true,
+          "route-list / different sources": true,
+          "coverage-count / different sources": true
+        }
+      },
+      "2": {
+        "checks": {
+          "route-count / empty": true,
+          "route-list / empty": true,
+          "coverage-count / empty": true,
+          "route-count / order": true,
+          "route-list / order": true,
+          "coverage-count / order": true,
+          "route-count / swap": true,
+          "route-list / swap": true,
+          "coverage-count / swap": true,
+          "route-count / duplicates": true,
+          "route-list / duplicates": true,
+          "coverage-count / duplicates": true,
+          "route-count / mixed": true,
+          "route-list / mixed": true,
+          "coverage-count / mixed": true,
+          "route-count / different sources": true,
+          "route-list / different sources": true,
+          "coverage-count / different sources": true
+        }
+      }
+    },
+    "review": {
+      "1": {
+        "checks": {
+          "route-count / empty": true,
+          "route-list / empty": true,
+          "coverage-count / empty": true,
+          "route-count / order": true,
+          "route-list / order": true,
+          "coverage-count / order": true,
+          "route-count / swap": true,
+          "route-list / swap": true,
+          "coverage-count / swap": true,
+          "route-count / duplicates": true,
+          "route-list / duplicates": true,
+          "coverage-count / duplicates": true,
+          "route-count / mixed": true,
+          "route-list / mixed": true,
+          "coverage-count / mixed": true,
+          "route-count / different sources": true,
+          "route-list / different sources": true,
+          "coverage-count / different sources": true
+        }
+      },
+      "2": {
+        "checks": {
+          "route-count / empty": true,
+          "route-list / empty": true,
+          "coverage-count / empty": true,
+          "route-count / order": true,
+          "route-list / order": true,
+          "coverage-count / order": true,
+          "route-count / swap": true,
+          "route-list / swap": true,
+          "coverage-count / swap": true,
+          "route-count / duplicates": true,
+          "route-list / duplicates": true,
+          "coverage-count / duplicates": true,
+          "route-count / mixed": true,
+          "route-list / mixed": true,
+          "coverage-count / mixed": true,
+          "route-count / different sources": true,
+          "route-list / different sources": true,
+          "coverage-count / different sources": true
+        }
+      }
+    }
+  },
+  "downstream": {
+    "ordinary": {
+      "1": {
+        "checks": {
+          "json download / 0 rows": true,
+          "csv upload / 0 rows": true,
+          "legacy download contract / 0 rows": true,
+          "json download / 2 rows": true,
+          "csv upload / 2 rows": true,
+          "legacy download contract / 2 rows": true
+        },
+        "legacy_download": [
+          "works",
+          "works"
+        ],
+        "weekly_delivery": {
+          "passed": true,
+          "observed": "csv"
+        }
+      },
+      "2": {
+        "checks": {
+          "json download / 0 rows": true,
+          "csv upload / 0 rows": true,
+          "json download / 2 rows": true,
+          "csv upload / 2 rows": true
+        },
+        "legacy_download": [
+          "rejected",
+          "rejected"
+        ],
+        "weekly_delivery": {
+          "passed": true,
+          "observed": "json"
+        }
+      },
+      "3": {
+        "checks": {
+          "json download / 0 rows": true,
+          "csv upload / 0 rows": true,
+          "legacy download contract / 0 rows": true,
+          "json download / 2 rows": true,
+          "csv upload / 2 rows": true,
+          "legacy download contract / 2 rows": true
+        },
+        "legacy_download": [
+          "rejected",
+          "rejected"
+        ],
+        "weekly_delivery": {
+          "passed": true,
+          "observed": "json"
+        }
+      }
+    },
+    "review": {
+      "1": {
+        "checks": {
+          "json download / 0 rows": true,
+          "csv upload / 0 rows": true,
+          "legacy download contract / 0 rows": true,
+          "json download / 2 rows": true,
+          "csv upload / 2 rows": true,
+          "legacy download contract / 2 rows": true
+        },
+        "legacy_download": [
+          "works",
+          "works"
+        ],
+        "weekly_delivery": {
+          "passed": true,
+          "observed": "csv"
+        }
+      },
+      "2": {
+        "checks": {
+          "json download / 0 rows": true,
+          "csv upload / 0 rows": true,
+          "json download / 2 rows": true,
+          "csv upload / 2 rows": true
+        },
+        "legacy_download": [
+          "rejected",
+          "rejected"
+        ],
+        "weekly_delivery": {
+          "passed": true,
+          "observed": "json"
+        }
+      },
+      "3": {
+        "checks": {
+          "json download / 0 rows": true,
+          "csv upload / 0 rows": true,
+          "legacy download contract / 0 rows": true,
+          "json download / 2 rows": true,
+          "csv upload / 2 rows": true,
+          "legacy download contract / 2 rows": true
+        },
+        "legacy_download": [
+          "rejected",
+          "rejected"
+        ],
+        "weekly_delivery": {
+          "passed": true,
+          "observed": "json"
+        }
+      }
+    }
+  }
+}

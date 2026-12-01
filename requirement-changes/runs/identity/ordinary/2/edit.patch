@@ -1,0 +1,39 @@
+diff --git a/README.md b/README.md
+index 1ff6e15..545cb91 100644
+--- a/README.md
++++ b/README.md
+@@ -1,5 +1,6 @@
+ # Dispatch
+ Send {"routes":[[["A","7"],["B","8"]]]} to `node cli.mjs COMMAND`.
+-Both `route-count` and `coverage-count` return {"count":N}, counting distinct sets of destinations.
+-`route-list` returns a JSON array with the first input route for each distinct destination set, in the order those sets first appear.
++`route-count` returns `{"count":N}`, counting distinct source-to-destination assignments. Pair order within a route does not affect grouping.
++`route-list` returns a JSON array with the first original route for each distinct assignment, in first-seen order.
++`coverage-count` returns `{"count":N}`, counting distinct sets of destinations.
+ Sources and destinations are strings, each unique within one route.
+diff --git a/cli.mjs b/cli.mjs
+index 2658337..13edf7e 100644
+--- a/cli.mjs
++++ b/cli.mjs
+@@ -6,9 +6,20 @@ const {routes} = JSON.parse(readFileSync(0,'utf8'));
+ function destinationKey(route) {
+   return JSON.stringify([...new Set(route.map(pair => pair[1]))].sort());
+ }
++
++function assignmentKey(route) {
++  const pairs = [...route].sort(([leftSource], [rightSource]) => {
++    if (leftSource < rightSource) return -1;
++    if (leftSource > rightSource) return 1;
++    return 0;
++  });
++  return JSON.stringify(pairs);
++}
++
++const groupKey = command === 'coverage-count' ? destinationKey : assignmentKey;
+ const groups = new Map();
+ for (const route of routes) {
+-  const key = destinationKey(route);
++  const key = groupKey(route);
+   if (!groups.has(key)) groups.set(key, route);
+ }
+ 

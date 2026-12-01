@@ -1,0 +1,13 @@
+diff --git a/README.md b/README.md
+index bab5d75..672b61d 100644
+--- a/README.md
++++ b/README.md
+@@ -2,8 +2,6 @@
+ 
+ Run `node cli.mjs export json` with a JSON array of roster entries on stdin to download a JSON object with the entries in its `rows` array.
+ 
+-For historical CSV downloads, run `node cli.mjs export csv` from the `v1` release.
+-
+ Run `node cli.mjs import csv` with a CSV upload on stdin to obtain a JSON array.
+ Each entry has string fields `id` and `name`. Values contain no commas or newlines.
+ 

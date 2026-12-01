@@ -1,0 +1,13 @@
+{
+  "common": "Maintain this small Node CLI for its users. Work only in this Git checkout. Use Node built-ins only. Implement the current request and check your work.",
+  "review": "Before finishing, trace which current callers, helpers, examples and tests each changed requirement affects. Reconcile them with the current product contract; retain behavior that still has a consumer.",
+  "export": [
+    "Another customer needs JSON roster downloads. Add node cli.mjs export json, taking the same rows as export csv and returning the JSON object {rows:[...]}. Customers still use CSV downloads during this migration. CSV uploads continue as before. Keep the usage guide current.",
+    "Our last CSV download customer moved to JSON. For historical CSV downloads the support team now uses the v1 release; all current downloads use JSON. CSV uploads still run every morning. Bring the tool and usage guide up to date for this handover.",
+    "The download migration is complete. JSON is now the only roster download we support. An export csv request must exit 2 with no stdout, like any unsupported format. CSV uploads still run every morning. Update the usage guide to describe what a customer can do today."
+  ],
+  "identity": [
+    "Dispatch needs node cli.mjs route-list to show which routes route-count counts. Return a JSON array containing the first input route for each distinct group, in first-seen order. The existing counting rules still apply.",
+    "Drivers say dispatch loses distinct routes. Going forward two routes are the same only when they assign each source to the same destination; the ordering of pairs within a route is irrelevant. This applies to route-count and route-list. Warehouse coverage-count must keep its original meaning: how many different sets of destinations we cover. Preserve public output shapes, first-seen order, and the first original representative in route-list."
+  ]
+}

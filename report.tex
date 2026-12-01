@@ -1,36 +1,74 @@
 \documentclass[11pt,letterpaper]{article}
-\usepackage[margin=0.91in,top=0.82in,bottom=0.82in]{geometry}
-\usepackage{fontspec}
+\usepackage[letterpaper,margin=0.92in,top=0.83in,bottom=0.84in]{geometry}
+\usepackage{fontspec,microtype,graphicx,booktabs,tabularx,array,xcolor,hyperref}
 \setmainfont{Times New Roman}
 \setsansfont{Arial}
-\usepackage{graphicx,microtype,xcolor}
-\usepackage[hidelinks]{hyperref}
 \definecolor{ink}{HTML}{174852}
-\linespread{1.035}
-\setlength{\parindent}{0pt}
-\setlength{\parskip}{5pt}
-\newcommand{\head}[1]{\par\vspace{4pt}{\large\bfseries\sffamily\color{ink} #1}\par}
-\newcommand{\captiontext}[1]{{\small #1}\par}
+\hypersetup{colorlinks=true,linkcolor=ink,citecolor=ink,urlcolor=ink,pdftitle={Architectural Co-Evolution in Agentic Software Development},pdfauthor={Yunheng Zou and Yuchi Zhao}}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5pt}
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.17}
+\newcommand{\topic}[1]{\par\vspace{5pt}{\sffamily\bfseries\large\color{ink}#1}\par\nopagebreak}
+\newcommand{\subtopic}[1]{\par\vspace{2pt}{\bfseries #1}\par\nopagebreak}
+\newcommand{\captext}[1]{\par{\small #1}\par}
+\newcommand{\repo}[2]{\href{https://github.com/yunhzou/course_project_FP/blob/ed9ca23/#1}{#2}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
 \begin{document}
-{\sffamily\small CSC2126 Advanced Functional Programming \hfill Fall 2026}\par
-{\LARGE\sffamily\bfseries Architectural Co-Evolution in\\Agentic Software Development\par}
+{\sffamily\small CSC2126 Advanced Functional Programming \hfill University of Toronto, Fall 2026}\par
+{\sffamily\bfseries\LARGE Architectural Co-Evolution in\\Agentic Software Development\par}
 {\large\itshape When does a second feature lead to a shared function?}\par
+Yunheng Zou and Yuchi Zhao
 
-\head{Abstract}
-Two features can give the right answer today even if changing the rule they share will require separate edits tomorrow. That distinction is hard to see when a developer supervises several coding agents and has time to check only their outputs. Here we study when an agent recognizes that a new feature belongs on top of an existing computation. We gave the same model successive feature requests, added a short design review in half the runs, and measured what a fresh maintainer had to change. All four booking programs developed shared refund calculations, but only the two built with design review also shared the code that read incoming requests. Adding a ticket number to every command then took four changed lines in each of those programs, compared with 28 and 31 in the others. In two payroll programs, a shared interpretation of a partner's records produced the same incorrect payment for 11 successive versions. Testing a change that crosses features can reveal where a rule lives, while replaying a known case can reveal whether the rule is right.
+\topic{Abstract}
+A coding agent can deliver features that agree on every current test while leaving several copies of a decision for the next developer to find. Here we ask whether a short functional-design review helps an agent recognize when successive features need the same computation. We compared ordinary feature requests with the same requests plus design review in four booking programs and two payroll programs, then gave fresh maintainers changes that crossed feature boundaries. All four booking programs shared their refund rules, including both ordinary runs. Only the two reviewed booking programs shared their input reader, and adding a ticket number to every command took four changed source lines in each, compared with 28 and 31 in the ordinary programs. In a matched extension, both ordinary maintainers copied a partner's rounding rule when a second report arrived, while both reviewed maintainers shared it immediately. In payroll, both programs reused a mistaken interpretation of a partner's timecard for 11 successive versions. Following a rule into its second caller and checking it against an independent example offers a practical way to examine a growing codebase while its features still appear to work.
 
-\head{Introduction}
-A developer running several projects in parallel has little time to read every change an agent makes. A feature works, its tests pass, and the developer hands the next request back to the agent. Meanwhile, each new feature builds on decisions the developer has seen only through their outputs. The loss of control becomes tangible when a customer changes a familiar rule and the person responsible for the project cannot tell which parts must change together.
+\topic{1\quad Introduction}
+When a developer runs coding agents on several projects in parallel, a working feature is often the only part of a change they inspect closely. A request arrives, the agent implements it, the tests pass, and the developer moves to the next project. Early in a project there may be little architecture to document. No one knows yet that a command written for the front desk will later feed a finance report. The problem is what happens when that second use appears. Someone has to recognize that the two features now depend on the same decision.
 
-Consider a workshop that quotes refunds at the front desk and later adds a payout report for a ticket partner. Both features need the same refund calculation. If each contains its own copy, they can agree on every booking today. Tomorrow's policy change will reach both only if the maintainer finds both copies. A shared function gives the maintainer one place to make that change. Orlanski et al. track complexity and redundancy as agents extend programs in \href{https://arxiv.org/abs/2603.24755v2}{\emph{SlopCodeBench}} (2026). We follow individual computations across features and ask what their organization costs the next maintainer.
+A small example makes the risk concrete. A workshop promises a refund when a customer cancels a class. Both the front desk and a ticket partner can calculate the right amount using separate copies of today's policy. Next month the workshop changes the cutoff by one hour. If the developer updates only the front desk, two customers with identical bookings can receive different refunds. From the outside, the system looked healthy until the moment a shared rule changed.
 
-\head{Methods}
-Starting from empty directories, GPT-6.2-sol built four TypeScript booking programs and two Python payroll programs. In the ordinary condition the agent implemented each request and checked its work. In the design-review condition we also asked the agent to trace the data flow, separate calculations from input and output, and look for rules it could share. Both conditions left file layout and function boundaries to the agent.
+Our motivating concern is a feedback loop. As the developer reads less of each change, duplicated decisions can survive longer. The next agent then inherits several plausible places to implement a request. Each locally reasonable patch can make the next change harder to reason about. We examine the observable links in that account: where a decision is implemented, whether another feature reuses it, and what happens when a fresh maintainer changes it. This gives the study a concrete architectural question even in programs small enough to fit in a single file.
 
-Each booking program grew from one command to five, with two independent sessions per condition. We traced the code each command used, then gave fresh agents the same maintenance request and counted source lines added and removed. Each payroll program received the same 26 requests, with one session per condition. We replayed equivalent timecards through the two public input formats and compared payouts against the amount due.
+\newpage
+\topic{2\quad Background and research questions}
+Parnas's criterion for a module is the design decision it hides from the rest of a system~\cite{parnas}. For the workshop, “how a booking earns a refund” is such a decision. Pricing can change without changing how the front desk reads a booking or how finance formats a report. Organizing the code by department alone would provide no such guarantee. A file for each department could still contain a copy of the same threshold.
+
+Functional programming offers a way to express that boundary. A function from a booking and a cancellation time to an amount has no need to read a file or print a receipt. Once the caller supplies those values, finance and the front desk can use the same function. Hughes uses higher-order functions and composition to explain how independently written pieces can fit together~\cite{hughes}. One recurring opportunity in our study is a fold: two reports each need to sum a sequence of reimbursements into cash, credit, and fee totals. They can keep their own record-selection rules and share the operation that adds up the selected records. This distinction matters when the two reports look similar but select different records.
+
+SlopCodeBench evaluates coding agents on successive extensions of their own implementations. Across 36 problems, its authors report increased structural erosion in 77\% of trajectories and increased verbosity in 75.5\%~\cite{slop}. Those measures describe how complexity and redundant code evolve across a repository. They leave a different question open for the developer of one system: which repeated computation matters to the next change? We use a smaller set of programs so we can trace individual decisions into new callers, edit them, and observe the effect at the public interface.
+
+\subtopic{Research questions}
+\textbf{RQ1.} As ordinary feature requests accumulate, which responsibilities acquire a single implementation? Does an explicit functional-design review change when sharing begins?
+
+\textbf{RQ2.} When a new request affects multiple callers, how much code does a fresh maintainer change, and do the callers still agree on their outputs?
+
+\textbf{RQ3.} If callers share a rule, what happens when that rule embodies a mistaken interpretation of the customer's data?
+
+A useful outcome for RQ1 could be spontaneous reuse in both conditions. For RQ2 we need a later change with an observable cost, since seeing two similar expressions does not tell us whether a maintainer will miss one. RQ3 requires an independently known answer. Two reports can agree with each other because they both use the wrong record.
+
+\topic{3\quad Experimental design}
+\subtopic{Agent, intervention, and unit of comparison}
+We used the local Codex CLI (0.167.0-alpha.4.1) with GPT-6.2-sol at medium reasoning effort. A development run consisted of one persistent agent session and a working directory. The agent saw one customer request at a time, could read its earlier code, and could test or reorganize it. Both conditions asked it to preserve earlier behavior and check its work. The ordinary instruction imposed no restriction on refactoring. The review condition additionally asked the agent to trace data flow, identify pure transformations and effects, and check for duplicated decisions after editing. Neither condition prescribed modules or filenames. Appendix A gives the wording.
+
+\newpage
+\subtopic{Three comparisons with different starting conditions}
+\begin{tabularx}{\linewidth}{@{}p{0.20\linewidth}YY@{}}\toprule
+Comparison & What the agents inherited & What we measured \\ \midrule
+Booking development & Four empty directories, two sessions per condition, five requests per session. & Ownership of three domain rules, input handling, behavior and navigation. \\
+Matched booking extensions & Two ordinary programs, each copied to an ordinary and a reviewed maintainer at the same checkpoint. & When a second report began sharing a computation and how a later policy change propagated. \\
+Payroll development & Two empty repositories, one session per condition. Both received 26 requests in the same order. & Agreement across input formats and jobs, retention of historical pay, and the reach of a policy edit. \\ \bottomrule
+\end{tabularx}
+\captext{\textbf{Table 1.} Independent development runs start from empty directories. Matched extensions share ancestors and support within-pair comparisons.}
+
+\textbf{Booking workload.} The workshop first asked for a cancellation quote. Later requests added receipts, finance closeout, customer previews and exception reports. The fifth request changed refund and payment terms everywhere. The runner allowed 180 seconds per edit, saved each snapshot, and carried the generated code into the next turn without human repairs. Node 26.9.0 executed the TypeScript programs. Independent checks exercised the public commands with valid JSON and integer-cent amounts. Grading results and future requests stayed outside the agent's prompt. We used fresh sessions for maintenance and for the final one-minute read-only navigation task.
+
+\textbf{Matched maintenance.} To separate inherited code from a maintainer's instructions, we selected both ordinary booking runs by construction and made two copies of each stage-five program. Each pair then received the same three requests, one copy per instruction. A second extension started from two ordinary stage-eight snapshots, again split into matched pairs, and added five more requests. A follow-up to the original four builds introduced ticket numbers. We chose this last change after seeing the input readers, specifically to test whether their organization had an observable consequence. The partner-rounding follow-up was also exploratory.
+
+\textbf{Payroll workload.} A second, longer task required agents to maintain a ledger for current pay, external timecards and previously issued statements. Customer requests added corrections, vendor formats, scheduled jobs and archived records. Both sessions continued until each had accumulated at least 30 minutes of successful model calls and had finished the same request. They took 34 min 18 s and 31 min 10 s, respectively. We replayed the same records through different public commands against a separate Python calculation of expected pay. The grader never imported the generated calculation.
+
+\textbf{Scoring.} We counted an implementation wherever executable code decided a rule. Five callers of one helper count once; two inline copies in the same file count twice. We traced callers at booking stages 2, 4 and 5 and recorded source locations. We also counted source lines added plus removed on a later change, and compared each public output with its expected value. Patch size measures the extent of an edit. The unit of replication is the development run or matched starting program; repeated tests of a snapshot are observations of that program.
 
 \newpage
 \input{findings}
-\newpage
 \input{analysis}
 \end{document}

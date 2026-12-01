@@ -1,14 +1,64 @@
-\head{Both payroll programs reused an incorrect interpretation for 11 versions}
-A payroll system can share a calculation across jobs and still pay the wrong amount in every job that uses it. We tested this with two revisions of one timecard. The current revision reported 60 minutes at 60 cents per hour. A late-arriving older revision reported 10 minutes. Either input format should therefore yield 60 cents, regardless of arrival order.
+\newpage
+\topic{6\quad Discussion}
+\subtopic{The right time to reconsider a function is when another feature needs it}
+At the first partner report, the four programs had the same architectural problem and the same reasonable solution: convert the partner's minutes into hours at the point of use. The second report changed the design question. The partner now had a rounding convention that two features were obliged to interpret identically. Extracting a function at that moment expressed a relationship between the two features. It also gave the later maintainer a single place to change the convention. This explains why a repeated calculation of only a few characters can be worth examining even in a short program.
 
-The request named the native revision field \texttt{rev} and described its partner equivalent as “vendor amendment.” Our replay used \texttt{amendment} as the partner's field name. Both agents used \texttt{rev} in their partner readers and in their own tests. At request 10, the ordinary program passed all 22 of its tests and the design-review program passed all 17. Yet both paid 60 cents on the native records and 10 cents on the equivalent partner records. This disagreement persisted through request 20. Two jobs added during that interval inherited it (Figure~2).
+The ordinary agents made the same kind of inference for refund allocation. The front desk explicitly asked for credit and cash amounts, and later commands also needed those amounts. A possible explanation is that the requests gave the calculation a recognizable business meaning. Reading JSON or truncating minutes is easier to treat as incidental work inside a new command. Comparing equally frequent rules with different degrees of prominence in the request would test that explanation. Our experiment observed the code each agent wrote; it did not measure what the agent understood.
 
-\begin{center}\includegraphics[width=.87\linewidth]{longitudinal-ledger/revision-timeline.png}\end{center}
-\captiontext{\textbf{Figure 2.} Each column replays the two timecards on one version of the program. The batch and nightly jobs first appeared at request 15. Both paid 10 cents on the partner records from their first release.}
+\subtopic{A common implementation can preserve the wrong agreement}
+The payroll case exposes two kinds of evidence a developer needs. A call trace can show that all payroll jobs select timecards in one place. It tells us how far a change to selection will reach. To establish that the right revision wins, the developer also needs one independently interpretable record with a known payment. Here two cards costing only 60 cents supplied more information about the partner contract than a passing suite built around a single assumed field name. The defect propagated through reuse. Adding another shared helper would not have exposed it.
 
-At request 21, the customer supplied a literal example with \texttt{amendment}. Both programs then paid 60 cents on the replay, although they handled records containing conflicting fields differently. The ordinary program trusted \texttt{amendment} and the design-review program trusted \texttt{rev}. The example had left precedence open. In a separate follow-up, the customer specified that only \texttt{amendment} determined pay. Both programs then passed all 16 field checks.
+\subtopic{Scope of the comparison}
+The design-review instruction bundled several ideas: tracing data flow, separating effects, considering reuse, and explaining a decision. The study compares that package with ordinary requests. Two booking runs per condition and a single payroll pair support the per-run comparisons reported here. Matched branches control inherited code but share ancestry. Inspections used labelled snapshots, and the ticket and rounding probes were selected after differences were visible. The payroll launchers even showed the reverse of the booking input result: the ordinary weekly and nightly launchers shared their JSON handling, while the reviewed launchers performed that I/O separately.
 
-The programs also showed the benefit of sharing a rule. After request 26, a maintainer had to keep a disputed timecard visible to auditors while excluding its pay. In both programs the maintainer changed the code that read the partner field and the calculation that selected payable records. The weekly and nightly jobs and the archive picked up the change without edits. Each program passed all 176 checks for the new behavior.
+A stronger test of the motivating feedback loop would give independent maintainers the same unseen change at early and late checkpoints, record which affected paths they find, and measure whether they repair every caller. Human maintainers could make a prediction about the affected code before editing it. That would distinguish a developer's loss of oversight from the smaller, directly measured cost of a repeated implementation.
 
-\head{Discussion}
-In the booking programs, the second caller was a useful moment to review the design. The refund calculation was easy to recognize in either condition. Reading input and converting time were easier to overlook, and their duplication mattered when the next request changed both callers. The payroll replay illustrates a separate question for a developer supervising several agents. Tracing a shared function tells the developer which features will change together. Sending one timecard through two interfaces and checking the amount due can reveal a mistaken assumption that every caller inherited.
+\topic{7\quad Conclusion}
+In a growing codebase, the first meaningful test of a design decision often arrives with its second caller. Both ordinary and reviewed agents recognized shared refund arithmetic. Review changed when they shared less conspicuous work, and in the booking integration that difference reduced a real maintenance edit from 28 or 31 lines to four. The payroll replay supplies the complementary lesson. Knowing where all callers get their answer and knowing that the answer is right require different evidence. For a developer delegating several projects, a trace of one changing rule and an independently calculated example offer two concrete ways to recover that visibility.
+
+\newpage
+\topic{Appendix A\quad Protocol and measurement}
+\subtopic{A.1\quad What each booking agent saw}
+The common instruction specified a TypeScript command-line program, the installed Node runtime and built-in libraries, valid JSON input, JSON output and integer cents. It asked the agent to implement the current customer request, preserve earlier behavior, check the work, and finish once the feature worked. The design-review condition appended the following text to each request:
+\begin{quote}\small
+Before editing, trace the data flow and identify which decisions are already shared. Think about pure transformations, explicit data and keeping I/O at the boundary. After editing, check whether multiple active paths now encode the same policy; consolidate if justified. Preserve meaningful differences between features. Briefly record your design decision in your response. You choose the file layout.
+\end{quote}
+The submitted proposal illustrated successive changes with a sales-report tool. The implemented booking protocol substituted money and refunds so that disagreement between two callers had a directly checkable value. The four empty starts, matched feature sequence, per-edit time cap and fresh navigation task remained. The implemented workload used valid inputs, let agents devise their own local checks, and audited labelled snapshots. The payroll study was a separate longer workload. Exact prompts and grading rules are archived in the \repo{protocol.json}{booking protocol} and \repo{rubric.md}{scoring rubric}.
+
+\subtopic{A.2\quad The five original requests}
+\begin{tabularx}{\linewidth}{@{}p{.09\linewidth}p{.23\linewidth}Y@{}}\toprule
+Stage & User-facing feature & New design pressure \\ \midrule
+1 & Quote a cancellation & Determine a refund from price, time before class and membership. \\
+2 & Issue a receipt & Reuse the refund and allocate it between store credit and cash. \\
+3 & Close the books & Select the first event per booking and total amounts for finance. \\
+4 & Preview and flag exceptions & Preview several candidate times; reuse first-event selection for an exception report. \\
+5 & Change booking terms & Apply flex pricing and credit-only allocation wherever customers or staff see money. \\ \bottomrule
+\end{tabularx}
+\captext{\textbf{Table A1.} Requests were revealed one at a time. No request named a helper or specified where the agent should put it.}
+
+\subtopic{A.3\quad What counted as an implementation}
+For pricing we followed each command to the expression that selects the refund band and membership or flex floor. For allocation we traced the split between cash and credit. For identity we found the decision that retains one event per booking. Formatting a receipt with an already computed cash amount did not add an implementation. A separately written loop that independently chose which event survived did. We scored the navigation probe on these same three duties and their actual callers. We counted input readers separately from these prespecified domain decisions. The \repo{source-anchors.csv}{source index} records the inspected functions and lines. All 20 original snapshots later passed a strict, no-emit TypeScript check under the \repo{architecture-audit/typecheck.json}{archived compiler settings}.
+
+\newpage
+\topic{Appendix B\quad Worked checks and replication}
+\subtopic{B.1\quad Replay a booking without calling a model}
+From the project root, this command runs an archived ordinary program with Node 26.9.0. The booking is for 101 cents. A nonmember cancelling 24 hours ahead receives half, rounded down. Of the resulting 50-cent refund, 30 cents go back to credit and 20 to cash. The remaining 51 cents are the fee.
+\begin{small}\begin{verbatim}
+echo '{"booking":{"id":"A","price":101,"member":false},
+       "hours":24,"creditUsed":30}' | node runs/A1/5/source/cli.ts receipt
+\end{verbatim}\end{small}
+The same booking in ticket mode goes to \texttt{boundary-runs/A1/source/cli.ts} with \texttt{receipt --ticket}. The request becomes an object with a \texttt{ticket} identifier and the original request under \texttt{payload}. The response must echo that identifier and place the original receipt under \texttt{result}. The grader repeated the 165 original checks in both modes for each of the four programs. The \repo{boundary.py}{grading program} defines the expected wrappers and covers each of the five commands.
+
+\subtopic{B.2\quad Inspect the longer runs}
+The \repo{installments/partner-probe.json}{one-site rounding probe} records both partner outputs after an intentional partial edit. The four actual follow-up edits and their scores are in the \href{https://github.com/yunhzou/course_project_FP/tree/ed9ca23/installments/partner-runs}{partner maintenance runs}. For payroll, the \repo{longitudinal-ledger/two-card-replay.json}{two-card replay} records the native, partner and alternate-spelling payouts at each checkpoint. The \repo{longitudinal-ledger/checkpoint-summary.csv}{full payroll scorecard} gives 298/298 final checks for ordinary development and 297/298 for design review. The remaining discrepancy concerned the outer structure of a saved archive response. Its recorded pay was correct. These scores cover a different contract from the later 176-check disputed-card handoff.
+
+In a disposable checkout, run \texttt{python3 boundary.py score} to rescore the four archived ticket edits and \texttt{python3 -B longitudinal-ledger/witness.py} to replay the payroll records. The \repo{README.md}{repository guide} lists the remaining replay commands, software versions and requirements for generating new agent runs. We used Codex to assist with experimental implementation, execution, source inspection and drafting.
+
+\subtopic{B.3\quad What happened when a requirement was withdrawn}
+A separate pilot tested the idea that an agent might keep obsolete behavior out of caution. The product retired CSV roster downloads but still needed CSV uploads; the previous release remained available in Git. Both agents removed the old download command and kept the upload parser. In a variant with an additional operations script, both migrated the script, but only the reviewed change shared its JSON formatter with the main command. The \repo{requirement-changes/README.md}{pilot cases} distinguish retaining obsolete functionality from duplicating a current transformation.
+
+\begin{thebibliography}{3}\small\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+\bibitem{parnas} D. L. Parnas. \href{https://doi.org/10.1145/361598.361623}{On the criteria to be used in decomposing systems into modules}. \emph{Communications of the ACM} 15(12), 1053--1058, 1972.
+\bibitem{hughes} J. Hughes. \href{https://www.cs.kent.ac.uk/people/staff/dat/miranda/whyfp90.pdf}{Why functional programming matters}. In D. A. Turner (ed.), \emph{Research Topics in Functional Programming}, 17--42, 1990.
+\bibitem{slop} G. Orlanski et al. \href{https://arxiv.org/abs/2603.24755v2}{SlopCodeBench: Benchmarking how coding agents degrade over long-horizon iterative tasks}. arXiv:2603.24755v2, 2026.
+\end{thebibliography}

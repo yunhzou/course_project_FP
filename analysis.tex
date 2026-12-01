@@ -1,5 +1,29 @@
 \newpage
-\topic{6\quad Discussion}
+\topic{6\quad What can a developer check about a shared function?}
+A function signature gives a reviewer a starting point. In the booking code, \texttt{quote} takes a booking and a time and returns a refund and a fee. All 20 original TypeScript snapshots passed the retrospective strict compiler check. Both “at least 48 hours” and “more than 48 hours” accept a number and produce a boolean. The customer cares about the difference on a booking cancelled at exactly 48 hours. There is no distinction between these two policies in the declared types.
+
+\subtopic{Agreement between callers and agreement with the specification}
+For a booking $b$, cancellation time $h$, and store credit used $c$, let $Q(b,h)$ be the quoted refund and $R(b,h,c)$ the receipt. Their public contract implies a law we can test through two commands:
+\[
+  R(b,h,c).\mathrm{cash}+R(b,h,c).\mathrm{credit}=Q(b,h).
+\]
+This law lets a maintainer change the split between cash and credit and still check that the two departments promise the same total. A second property comes directly from the policy: a standard nonmember booking cancelled at exactly 48 hours receives its full price. It provides an expected result that neither command gets to define.
+
+We ran both checks on the four archived final booking programs. We then changed \texttt{>=} to \texttt{>} in the shared refund function of a temporary copy of B1, the first reviewed run. Table 3 shows which checks distinguished that edit. For a 101-cent booking at 48 hours, both commands in the altered program agreed on a 50-cent refund. The policy requires 101 cents.
+
+\begin{tabularx}{\linewidth}{@{}Ycc@{}}\toprule
+Evidence & Original programs (each) & B1 with deliberate edit \\ \midrule
+Strict TypeScript compilation & Pass & Pass \\
+Quote equals cash plus credit & 12/12 & 12/12 \\
+Quoted refund satisfies the cutoff policy & 12/12 & 8/12 \\ \bottomrule
+\end{tabularx}
+\captext{\textbf{Table 3.} Cases cross prices of 100 and 101 cents, times of 47, 48 and 49 hours, and credit amounts of 0 and 30 cents. Credit varies the receipt but leaves the quote unchanged. All four failures occurred at 48 hours. The edited copy is a diagnostic example, separate from the agents' development runs.}
+
+\subtopic{A fold is reusable once its input has the right meaning}
+Consider a proposed optimization to finance closeout: calculate the totals for two batches separately and add them. Addition works on selected reimbursements; the raw input is a sequence of booking events that can repeat an ID. We tested the proposed split on all four stage-five programs. Two distinct fully refundable one-dollar bookings paid 200 cents whether processed together or separately. Two copies of the same booking paid 100 cents together, but adding the two separate results gave 200 cents. Selecting the first event for each ID \emph{before} summing is essential. A developer reviewing an agent's proposed refactor can therefore state a precise precondition: independent batch totals may be added when the batches have disjoint booking IDs under this policy. The two examples illustrate the precondition and expose what breaks when it is dropped.
+
+\newpage
+\topic{7\quad Discussion}
 \subtopic{The right time to reconsider a function is when another feature needs it}
 At the first partner report, the four programs had the same architectural problem and the same reasonable solution: convert the partner's minutes into hours at the point of use. The second report changed the design question. The partner now had a rounding convention that two features were obliged to interpret identically. Extracting a function at that moment expressed a relationship between the two features. It also gave the later maintainer a single place to change the convention. This explains why a repeated calculation of only a few characters can be worth examining even in a short program.
 
@@ -13,8 +37,8 @@ The design-review instruction bundled several ideas: tracing data flow, separati
 
 A stronger test of the motivating feedback loop would give independent maintainers the same unseen change at early and late checkpoints, record which affected paths they find, and measure whether they repair every caller. Human maintainers could make a prediction about the affected code before editing it. That would distinguish a developer's loss of oversight from the smaller, directly measured cost of a repeated implementation.
 
-\topic{7\quad Conclusion}
-In a growing codebase, the first meaningful test of a design decision often arrives with its second caller. Both ordinary and reviewed agents recognized shared refund arithmetic. Review changed when they shared less conspicuous work, and in the booking integration that difference reduced a real maintenance edit from 28 or 31 lines to four. The payroll replay supplies the complementary lesson. Knowing where all callers get their answer and knowing that the answer is right require different evidence. For a developer delegating several projects, a trace of one changing rule and an independently calculated example offer two concrete ways to recover that visibility.
+\topic{8\quad Conclusion}
+In a growing codebase, the first meaningful test of a design decision often arrives with its second caller. Both ordinary and reviewed agents recognized shared refund arithmetic. Review changed when they shared less conspicuous work, and in the booking integration that difference reduced a real maintenance edit from 28 or 31 lines to four. The cutoff edit and the payroll replay explain why that locality matters for review. A shared function let each new caller inherit a correction, but it also let each inherit the same error. A developer supervising several agents can use a small set of obligations that survive refactoring: which callers must agree, what preconditions justify combining their results, and which example fixes the intended answer independently of the code.
 
 \newpage
 \topic{Appendix A\quad Protocol and measurement}
@@ -39,6 +63,9 @@ Stage & User-facing feature & New design pressure \\ \midrule
 \subtopic{A.3\quad What counted as an implementation}
 For pricing we followed each command to the expression that selects the refund band and membership or flex floor. For allocation we traced the split between cash and credit. For identity we found the decision that retains one event per booking. Formatting a receipt with an already computed cash amount did not add an implementation. A separately written loop that independently chose which event survived did. We scored the navigation probe on these same three duties and their actual callers. We counted input readers separately from these prespecified domain decisions. The \repo{source-anchors.csv}{source index} records the inspected functions and lines. All 20 original snapshots later passed a strict, no-emit TypeScript check under the \repo{architecture-audit/typecheck.json}{archived compiler settings}.
 
+\subtopic{A.4\quad What happened when a requirement was withdrawn}
+A separate pilot tested the idea that an agent might keep obsolete behavior out of caution. The product retired CSV roster downloads but still needed CSV uploads; the previous release remained available in Git. Both agents removed the old download command and kept the upload parser. In a variant with an additional operations script, both migrated the script, but only the reviewed change shared its JSON formatter with the main command. The \repo{requirement-changes/README.md}{pilot cases} distinguish retaining obsolete functionality from duplicating a current transformation.
+
 \newpage
 \topic{Appendix B\quad Worked checks and replication}
 \subtopic{B.1\quad Replay a booking without calling a model}
@@ -49,16 +76,17 @@ echo '{"booking":{"id":"A","price":101,"member":false},
 \end{verbatim}\end{small}
 The same booking in ticket mode goes to \texttt{boundary-runs/A1/source/cli.ts} with \texttt{receipt --ticket}. The request becomes an object with a \texttt{ticket} identifier and the original request under \texttt{payload}. The response must echo that identifier and place the original receipt under \texttt{result}. The grader repeated the 165 original checks in both modes for each of the four programs. The \repo{boundary.py}{grading program} defines the expected wrappers and covers each of the five commands.
 
+The \repo{architecture-audit/booking_laws.py}{law-check runner} replays Table 3 through the public commands and checks batch totals. Run \texttt{python3 architecture-audit/booking\_laws.py} with the path to a \texttt{node\_modules} directory containing TypeScript 6.0.3 and Node type declarations 25.9.5. It performs the cutoff edit in a temporary copy. The \repo{architecture-audit/booking-laws.json}{per-program results} include both batch examples.
+
 \subtopic{B.2\quad Inspect the longer runs}
 The \repo{installments/partner-probe.json}{one-site rounding probe} records both partner outputs after an intentional partial edit. The four actual follow-up edits and their scores are in the \href{https://github.com/yunhzou/course_project_FP/tree/ed9ca23/installments/partner-runs}{partner maintenance runs}. For payroll, the \repo{longitudinal-ledger/two-card-replay.json}{two-card replay} records the native, partner and alternate-spelling payouts at each checkpoint. The \repo{longitudinal-ledger/checkpoint-summary.csv}{full payroll scorecard} gives 298/298 final checks for ordinary development and 297/298 for design review. The remaining discrepancy concerned the outer structure of a saved archive response. Its recorded pay was correct. These scores cover a different contract from the later 176-check disputed-card handoff.
 
 In a disposable checkout, run \texttt{python3 boundary.py score} to rescore the four archived ticket edits and \texttt{python3 -B longitudinal-ledger/witness.py} to replay the payroll records. The \repo{README.md}{repository guide} lists the remaining replay commands, software versions and requirements for generating new agent runs. We used Codex to assist with experimental implementation, execution, source inspection and drafting.
 
-\subtopic{B.3\quad What happened when a requirement was withdrawn}
-A separate pilot tested the idea that an agent might keep obsolete behavior out of caution. The product retired CSV roster downloads but still needed CSV uploads; the previous release remained available in Git. Both agents removed the old download command and kept the upload parser. In a variant with an additional operations script, both migrated the script, but only the reviewed change shared its JSON formatter with the main command. The \repo{requirement-changes/README.md}{pilot cases} distinguish retaining obsolete functionality from duplicating a current transformation.
-
-\begin{thebibliography}{3}\small\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+\begin{thebibliography}{5}\small\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
 \bibitem{parnas} D. L. Parnas. \href{https://doi.org/10.1145/361598.361623}{On the criteria to be used in decomposing systems into modules}. \emph{Communications of the ACM} 15(12), 1053--1058, 1972.
 \bibitem{hughes} J. Hughes. \href{https://www.cs.kent.ac.uk/people/staff/dat/miranda/whyfp90.pdf}{Why functional programming matters}. In D. A. Turner (ed.), \emph{Research Topics in Functional Programming}, 17--42, 1990.
 \bibitem{slop} G. Orlanski et al. \href{https://arxiv.org/abs/2603.24755v2}{SlopCodeBench: Benchmarking how coding agents degrade over long-horizon iterative tasks}. arXiv:2603.24755v2, 2026.
+\bibitem{mundler} N. Mündler, J. He, H. Wang, K. Sen, D. Song, and M. Vechev. \href{https://doi.org/10.1145/3729274}{Type-constrained code generation with language models}. PLDI, 2025.
+\bibitem{quickcheck} K. Claessen and J. Hughes. \href{https://doi.org/10.1145/351240.351266}{QuickCheck: A lightweight tool for random testing of Haskell programs}. ICFP, 268--279, 2000.
 \end{thebibliography}

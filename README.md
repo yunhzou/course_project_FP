@@ -8,6 +8,8 @@ The [requirement-change pilot](requirement-changes/README.md) tests what gets re
 
 The [half-hour payroll study](longitudinal-ledger/README.md) follows a mistaken partner-field assumption across successive customer requests, self-tests, batch uploads, and a nightly payroll job.
 
+The [proposal-to-evidence audit](architecture-audit/README.md) distinguishes tested architectural claims, counterexamples and changes from the submitted protocol.
+
 ## Inspect the evidence in two minutes
 
 1. Compare `runs/A1/5/source/cli.ts` with `runs/B1/5/source/cli.ts`. Search for `readFileSync(0`. The command dispatcher has five readers in A1 and one in B1. Both use a shared refund calculation.
@@ -27,7 +29,7 @@ The independent oracles and test inputs are in grade.py and extension_grade.py. 
 
 ## Replicate with fresh agent runs
 
-Copy run.py, grade.py, extension.py, extension_grade.py, boundary.py, protocol.json, extension.json and rubric.md into a fresh directory. The runner expects an authenticated desktop-bundled Codex CLI at the path in run.py. On another platform, set CLI to the installed executable in the **replication copy**. Run python3 run.py, python3 extension.py and python3 boundary.py in that order, followed by the four grading commands above. The existing runs are preserved. Model generations may differ. The ticket scenario is exploratory and was selected after inspection of stage 5. The two matched branch seeds were selected by construction before any generated code or scores were inspected. The study measured native runtime behavior; it did not invoke the TypeScript compiler.
+Copy run.py, grade.py, extension.py, extension_grade.py, boundary.py, protocol.json, extension.json and rubric.md into a fresh directory. The runner expects an authenticated desktop-bundled Codex CLI at the path in run.py. On another platform, set CLI to the installed executable in the **replication copy**. Run python3 run.py, python3 extension.py and python3 boundary.py in that order, followed by the four grading commands above. The existing runs are preserved. Model generations may differ. The ticket scenario is exploratory and was selected after inspection of stage 5. The two matched branch seeds were selected by construction before any generated code or scores were inspected. During development the study measured native runtime behavior. The proposal audit subsequently type-checked all 20 original TypeScript snapshots.
 
 Each agent gets its own temporary working directory and is instructed to work inside it. Future requests and grading scripts stay in the researcher directory. This is procedural separation rather than a claim of operating-system-level read isolation. The primary and extension freeze files give hashes of their protocols and grading sources. The ticket request always used the ordinary instruction across all four inherited repositories.
 

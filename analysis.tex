@@ -1,33 +1,12 @@
-\head{1. Policy reuse appeared without prompting}
-Each final program passed 165/165 checks after the new flexible-ticket rules arrived. All four changed two existing decision sites in one file: the price calculation and the allocation of that refund. At stage 2 the ordinary runs already had a shared quote function, although they split the payment inside the receipt command. By stage 4 both had extracted that split. The reviewed runs eventually gave receipt and preview a common function returning all four amounts. The ordinary runs had preview reconstruct the refund as cash plus credit from a receipt. Both designs satisfy the contract, which defines these amounts to add up to the refund.
- 
-All four read-only agents correctly located all three decisions and their callers (3/3 each), taking 12.9--15.3 seconds and two to five shell-tool calls. Thus our small task produced neither scattered pricing logic nor a detectable navigation penalty. None of the snapshots at the three primary audit stages contained an additional script or advertised an unreachable project command.
-\head{2. Five working commands accumulated five input paths}
-In ordinary run A1, the quote branch read standard input, parsed JSON and printed its result. Receipt added another copy, and each new command followed suit. At stages 2, 4 and 5 the count was 2, 5 and 5 in both ordinary runs, compared with 1, 1 and 1 in both reviewed runs. This difference would be invisible to a file-count metric: all four programs still fit in one TypeScript file.
- 
-After seeing this pattern, we gave four fresh maintainers an identical integration request. An optional ticket wraps an existing request in a numbered envelope and wraps the original result with the same number. Existing calls must keep working. All maintainers received the ordinary prompt. This is an exploratory consequence test, selected because it exercises the observed difference.
- 
-\begin{center}\includegraphics[width=0.96\linewidth]{figure.pdf}\end{center}
-\smallhead{Figure 1.} The left bars count executed source locations that read stdin across the five routes. Each invocation executes only one. The right bars count additions plus deletions in the ticket patch. All 330 legacy and wrapped cases passed in every repository.
- 
-Both maintainers of ordinary-built repositories introduced a shared runner and rewired each of the five branches. The maintainers of reviewed repositories modified one existing dispatch expression. In A1 the diff added 17 lines and removed 11. In A2 the figures were 20 and 11. Both reviewed versions added three and removed one. The functional operations remained intact. The ordinary maintainers therefore paid a local consolidation cost once; subsequent requests would inherit their improved boundary.
-\newpage
-\head{3. Shared starting code helps separate design from luck}
-Both copies in each maintenance pair started with exactly the same ordinary-generated source. By the eighth request, both ordinary maintainers had extended five input readers to seven. Both reviewed maintainers had consolidated input reading to one. In one reviewed branch the seven output-printing paths remained separate. Input sharing and output sharing can evolve independently.
- 
-A second difference emerged in the finance calculations. Closeout and reconciliation both need to sum cash, credit and fees. Both ordinary maintainers accumulated these totals in two separate loops. One reviewed maintainer extracted a common fold when reconciliation arrived. The other still had two loops at step 7 and consolidated them at step 8. The new abstraction thus had two real callers. This observation concerns secondary structure; the four preselected business decisions all ended with one owner in every branch.
-\begin{center}\small
-\begin{tabular}{@{}llrrrr@{}}\toprule
-Starting code & Maintainer & Core excess sites & Input readers & Totals loops & Final checks\\\midrule
-A1 & Ordinary & 0 & 7 & 2 & 203/203 \\
-A1 & Review & 0 & 1 & 1 & 203/203 \\
-A2 & Ordinary & 0 & 7 & 2 & 203/203 \\
-A2 & Review & 0 & 1 & 1 & 203/203 \\
-\bottomrule\end{tabular}\end{center}
-\smallhead{Table 1.} Core excess sums copies beyond one per refund rule, payment allocation, revision selection and void suppression. Input readers and totals loops are secondary audit observations. The partner format needs its own field conversion in every design. We counted the rule that suppresses void bookings separately from that conversion.
-\head{What the experiment supports}
-A functional review changed where common operations lived in these runs. Its clearest effect was on mundane code: reading a request and folding rows into finance totals. On a broad architectural claim, the evidence cuts both ways. The ordinary agent reused the obvious money rules, handled a reversal from first-event to latest-event selection, and repaired its repeated boundary when the integration arrived. A single-file result stayed navigable in all four primary runs.
- 
-The intervention also cost time. The five original edits took 107 and 107 seconds in the ordinary runs versus 154 and 125 seconds with review. The ticket change took 25--26 seconds on the ordinary-built programs and 20--21 seconds on reviewed programs. The smaller patch is tangible; these timings alone do not establish a net time saving.
-\head{Limits and replication}
-One model, one small TypeScript program and two initial runs per condition limit generalization. Runs shared a machine and may have shared provider caches. Wall time includes inference, tool execution and testing. The review bundled design prompts with a request to explain decisions. Source inspection was unblinded. The I/O and totals findings are exploratory, and the ticket task was chosen after seeing the code. The valid-input oracle omits static type checking, malformed-input handling and large workloads. Navigation by another agent measures code location; human comprehension, loss of control and long-term feedback loops would need a separate study. A replication could fix these secondary measures in advance, add independent task families and ask developers to perform a timed change.
+\head{What happens when a shared rule is wrong?}
+The payroll systems also developed shared calculations. After 26 requests, a fresh maintainer had to keep a disputed timecard visible to auditors while excluding its pay. In each system, the production edit touched two places: the adapter that translates the partner's field name, and the calculation that decides which records count toward pay. The weekly job, nightly job and archive needed no edits. Both systems passed all 176 checks for the new behavior.
+
+That same ability to propagate a decision can also propagate a mistake. A worker reported 60 minutes at 60 cents per hour in revision 2. An older revision reporting 10 minutes arrived later. The current record should pay 60 cents. Both systems paid 60 through the native interface and 10 through partner ingestion. The request called the native field \texttt{rev} and described the partner field parenthetically as “vendor amendment.” Our partner input used \texttt{amendment}; both agents implemented and tested \texttt{rev} on that interface. Their own suites passed all 22 and 17 tests, respectively.
+
+\begin{center}\includegraphics[width=.87\linewidth]{longitudinal-ledger/revision-timeline.png}\end{center}
+\captiontext{\textbf{Figure 2.} Each column replays the same two records on a successive version. The batch and nightly jobs began at request 15 and inherited the stale payout from their first release.}
+
+A literal partner example at request 21 brought both systems to 60 cents on that input. Both continued to accept the old spelling. When a file contained both fields and they disagreed, the ordinary implementation trusted \texttt{amendment} and the reviewed one trusted \texttt{rev}. The customer had yet to define precedence. Once the customer clarified that partner \texttt{rev} described the catalogue and only \texttt{amendment} could determine pay, both maintainers handled all 16 field checks correctly.
+
+\head{Implications}
+In these programs, a functional-design review was most useful when a second feature needed an operation the first feature already performed. Sharing it at that point made the next cross-cutting change local. The payroll case shows why a design review and a behavioral check serve different purposes. A shared implementation keeps its callers consistent with one another. Checking a real input against an independently derived result tells the developer whether those callers agree with the customer.

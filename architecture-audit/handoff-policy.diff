@@ -1,0 +1,38 @@
+--- ordinary/26/ledger.py
++++ ordinary/handoff/ledger.py
+@@ -34,7 +34,7 @@
+ def priced_entries(entries, *, period=None):
+     daily_earnings = {}
+     for (site, entry_id), (_, _, entry) in resolve_entries(entries).items():
+-        if entry is None:
++        if entry is None or entry.get("hold", False):
+             continue
+         day = entry["day"]
+         earning_day = date.fromisoformat(day)
+@@ -96,6 +96,7 @@
+         "duration": "minutes",
+         "hourly": "rate",
+         "payable": "paid",
++        "onHold": "hold",
+         "regularLimit": "dailyLimit",
+         "rev": "rev",
+         "amendment": "rev",  # Takes precedence when both vendor revision fields are present.
+--- review/26/ledger.py
++++ review/handoff/ledger.py
+@@ -38,7 +38,7 @@
+     daily_balances = {}
+     for (site, entry_id), revision in resolve_revisions(entries).items():
+         entry = revision["entry"]
+-        if entry is None:
++        if entry is None or entry.get("hold") is True:
+             continue
+         day = entry["day"]
+         if period is not None and day[:7] != period:
+@@ -110,6 +110,7 @@
+         "regularLimit": "dailyLimit",
+         "rev": "rev",
+         "void": "void",
++        "onHold": "hold",
+     }
+     for card in cards:
+         entry = {name: card[field] for field, name in fields.items() if field in card}

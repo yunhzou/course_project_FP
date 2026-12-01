@@ -1,4 +1,14 @@
-\head{Mixed evidence for architectural drift}
-Five requests produced five working commands in each of four GPT-6.2-sol sessions. All four implementations converged on a single owner for each of the three business decisions we set out to track. A difference emerged at the input boundary. Each ordinary implementation grew five separate places that read and parsed a request. Both implementations prompted to review their functional design had one. A later integration request exposed a practical consequence. With identical instructions, fresh maintainers changed 28 and 31 source lines in the ordinary-built versions and four lines in each reviewed version. All four passed the same 330 compatibility checks.
- 
-The strongest evidence for the review concerns the placement of shared computation and I/O. We found no evidence here of a general collapse into spaghetti code. Ordinary agents discovered core pricing abstractions themselves and consolidated repeated input handling when a new feature demanded it.
+\head{Which responsibilities became shared?}
+The obvious business rules found a common home in all four cancellation programs. Each ended with one implementation for pricing a cancellation, one for dividing its refund between cash and credit, and one for selecting bookings with repeated IDs. Both ordinary agents extracted a shared payment calculation as new features needed it. They did so without a request to refactor.
+
+The difference appeared in a more mundane operation. Every command had to read a request and parse its JSON. Each ordinary agent put that operation inside each new command. Both reviewed agents read the request once in a common dispatcher. By the fifth command, the counts were five, five, one and one. All four programs still fit in a single source file.
+
+\begin{center}\includegraphics[width=.97\linewidth]{figure.pdf}\end{center}
+\captiontext{\textbf{Figure 1.} Each row follows one program from its original input design (left) to a later integration request (right). Patch size counts source lines added plus removed.}
+
+\head{The cost becomes visible on the next change}
+We chose a follow-up that exercised this difference. A customer wanted to wrap any existing request in a numbered ticket and receive the same number with the result. Callers using the old format still had to work. Fresh maintainers received identical instructions for all four programs. In the ordinary-built programs they introduced a common reader and rewired five commands, changing 28 and 31 source lines. In the reviewed programs they changed four lines apiece. All four passed the same 330 compatibility checks.
+
+The same architectural choice appeared inside a business rule. In a matched extension, each of two existing programs was copied and given to an ordinary and a reviewed maintainer. A second partner report needed to translate minutes until class into completed hours. Both ordinary maintainers wrote the conversion a second time. Both reviewed maintainers routed the new report through a shared conversion.
+
+For a one-dollar ticket cancelled 47 hours and 59 minutes before class, counting completed hours yields a 50-cent refund; rounding up yields a dollar. In a controlled edit to each ordinary program, changing just one conversion made its two reports disagree by 50 cents. Editing the shared conversion updated both reviewed reports together. When fresh agents received the full policy change, all four updated both reports correctly. The architectural difference was \emph{when} the rule acquired a single owner: the reviewed agents shared it when the second caller arrived, and the ordinary agents consolidated it when the policy changed.

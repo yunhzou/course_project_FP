@@ -1,6 +1,8 @@
 # Architectural co-evolution in agentic software development
 
-Open [the final report](report.pdf) for the four-page course report. The measured system is a TypeScript CLI for workshop cancellations. Codex CLI 0.167.0-alpha.4.1 ran GPT-6.2-sol with medium reasoning effort. Node v26.9.0 ran the generated programs. The four build histories, four matched maintenance branches, and four ticket patches contain actual agent output. The [original proposal](proposal/fp-project-proposal.pdf), [pitch slides](proposal/project-pitch.pptx), and [evidence archive](fp-final-evidence.zip) accompany the report. Published log files contain session identifiers, completion state, timings, relative code evidence and command counts; raw shell output and workstation paths are omitted.
+Open [the final report](report.pdf) for the course report. The measured system is a TypeScript CLI for workshop cancellations. Codex CLI 0.167.0-alpha.4.1 ran GPT-6.2-sol with medium reasoning effort. Node v26.9.0 ran the generated programs. The four build histories, four matched maintenance branches, and four ticket patches contain actual agent output. The [original proposal](proposal/fp-project-proposal.pdf), [pitch slides](proposal/project-pitch.pptx), and [original-phase archive](fp-final-evidence.zip) accompany the report. Published log files contain session identifiers, completion state, timings, relative code evidence and command counts; raw shell output and workstation paths are omitted.
+
+The [installment study](installments/README.md) follows four matched repositories through five additional changes and a separate live maintenance test. It includes the exact source locations where updating only one partner report can change the amount of money it reports.
 
 ## Inspect the evidence in two minutes
 
@@ -17,7 +19,7 @@ From this directory, use Python 3.9+ and Node with native TypeScript support (te
     python3 boundary.py score
     python3 measure.py
 
-The independent oracles and test inputs are in grade.py and extension_grade.py. scores.json and extension-scores.json give command-level passes for every snapshot. Each ticket branch contains its scores.json. measurements.csv provides line counts, diff size, duration, shell tool calls and SHA-256 source hashes. source-anchors.csv locates lines involved in the code audit. Probe answers are in the four runs/*/probe.json files. model-evidence.json records actual turn metadata; all 16 sessions used the requested model. The project had 40 measured turns and 4,856 passing CLI checks across checkpoints. These checks reuse fixtures; they are not independent research trials.
+The independent oracles and test inputs are in grade.py and extension_grade.py. scores.json and extension-scores.json give command-level passes for every snapshot. Each ticket branch contains its scores.json. measurements.csv provides line counts, diff size, duration, shell tool calls and SHA-256 source hashes. source-anchors.csv locates lines involved in the code audit. Probe answers are in the four runs/*/probe.json files. model-evidence.json records actual turn metadata; all 16 sessions used the requested model. The initial study had 40 measured turns and 4,856 passing CLI checks across checkpoints. These checks reuse fixtures; they are not independent research trials.
 
 ## Replicate with fresh agent runs
 

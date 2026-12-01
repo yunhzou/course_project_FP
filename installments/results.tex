@@ -1,0 +1,19 @@
+\head{When two reports silently acquire the same rule}
+We continued the ordinary seven-command programs from step 8. For each starting repository, two fresh sessions inherited identical code. One received ordinary requests and one also received the design-review prompt. Both built the same five features in order: partial-seat refunds, installments, settlement and partner payout, corrections with voids and reinstatements, and a new accounting policy. The last request changed seat-price rounding and capped cash per booking, so that correcting an earlier step could alter a later payout. We retained all twenty checkpoints. The four programs each ended with eleven commands.
+
+\head{Watch the second partner report arrive}
+At step 10 each repository had one partner report. A partner supplied the time until class in minutes, while the refund calculation accepted hours. At step 11 a second partner team asked for an installment payout report. The ordinary agents put a minutes-to-hours conversion in the new path alongside the one in reconciliation. The reviewed agents routed both paths through a shared function. The difference survived two more feature changes. All four maintained shared calculations for prorated seat value and refund bands. All four also grew from seven input-reading sites to eleven.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}Xcc@{}}\toprule
+Executable time-conversion sites & Ordinary (two seeds) & Reviewed (two seeds) \\ \midrule
+Before second report, step 10 & 1 and 1 & 1 and 1 \\
+When second report arrived, step 11 & 2 and 2 & 1 and 1 \\
+After accounting change, step 13 & 2 and 2 & 1 and 1 \\ \bottomrule
+\end{tabularx}\end{center}
+
+\head{A 50-cent disagreement you can reproduce}
+Consider a 100-cent standard ticket cancelled 47 hours and 59 minutes before class. The old partner policy counts 47 completed hours, so both reports refund 50 cents. Under a proposed policy that counts a started hour, both should refund 100. We varied one conversion at a time in temporary copies. In both ordinary repositories, updating the reconciliation path alone produced 100 cents on reconciliation and 50 on payout. Updating only payout reversed the disagreement. In both reviewed repositories, changing the shared helper updated both reports. This exploratory intervention selected a dependency after source inspection. The disagreement occurred in deliberately partial edits; the unmodified agent checkpoints agreed.
+
+\head{What the actual maintainers did}
+Four fresh agents then received the same partner-policy request, with ordinary instructions. Each found both reports. Both ordinary descendants introduced a shared conversion and redirected both callers. Both reviewed descendants changed their existing helper and renamed its callers. The measured difference is when the programs acquired a common owner for the rule. We observed a reproducible risk of divergent refunds and successful repair in both ordinary descendants. The twenty preceding checkpoints passed 3,348 CLI checks, including 341 per final snapshot. Each actual partner edit passed 365 further CLI checks.

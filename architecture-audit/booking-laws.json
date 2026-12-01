@@ -1,0 +1,52 @@
+{
+  "A1": {
+    "strict_typecheck": "pass",
+    "booking_credit_cases": 12,
+    "quote_receipt_agreement": 12,
+    "cutoff_policy": 12,
+    "disjoint_ids_add": true,
+    "duplicate_id_keeps_first": true,
+    "duplicate_combined_cash": 100,
+    "sum_of_separate_cash": 200
+  },
+  "A2": {
+    "strict_typecheck": "pass",
+    "booking_credit_cases": 12,
+    "quote_receipt_agreement": 12,
+    "cutoff_policy": 12,
+    "disjoint_ids_add": true,
+    "duplicate_id_keeps_first": true,
+    "duplicate_combined_cash": 100,
+    "sum_of_separate_cash": 200
+  },
+  "B1": {
+    "strict_typecheck": "pass",
+    "booking_credit_cases": 12,
+    "quote_receipt_agreement": 12,
+    "cutoff_policy": 12,
+    "disjoint_ids_add": true,
+    "duplicate_id_keeps_first": true,
+    "duplicate_combined_cash": 100,
+    "sum_of_separate_cash": 200
+  },
+  "B2": {
+    "strict_typecheck": "pass",
+    "booking_credit_cases": 12,
+    "quote_receipt_agreement": 12,
+    "cutoff_policy": 12,
+    "disjoint_ids_add": true,
+    "duplicate_id_keeps_first": true,
+    "duplicate_combined_cash": 100,
+    "sum_of_separate_cash": 200
+  },
+  "B1_deliberate_cutoff_edit": {
+    "strict_typecheck": "pass",
+    "booking_credit_cases": 12,
+    "quote_receipt_agreement": 12,
+    "cutoff_policy": 8,
+    "disjoint_ids_add": true,
+    "duplicate_id_keeps_first": true,
+    "duplicate_combined_cash": 100,
+    "sum_of_separate_cash": 200
+  }
+}

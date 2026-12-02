@@ -1,0 +1,27 @@
+rule                  group      runs  single_owner  mean_effective_sites  mean_literal_sites  per-run effective sites
+parse_error           reference    1   1/1            1.0                 2.0            [1]
+parse_error           baseline     5   5/5            1.0                 2.0            [1, 1, 1, 1, 1]
+parse_error           antislop     5   5/5            1.0                 1.8            [1, 1, 1, 1, 1]
+parse_error           fp           5   5/5            1.0                 1.0            [1, 1, 1, 1, 1]
+unsupported_revision  reference    1   1/1            1.0                 1.0            [1]
+unsupported_revision  baseline     5   5/5            1.0                 1.0            [1, 1, 1, 1, 1]
+unsupported_revision  antislop     5   5/5            1.0                 1.0            [1, 1, 1, 1, 1]
+unsupported_revision  fp           5   5/5            1.0                 1.0            [1, 1, 1, 1, 1]
+latest                reference    1   1/1            1.0                 1.0            [1]
+latest                baseline     5   5/5            1.0                 1.0            [1, 1, 1, 1, 1]
+latest                antislop     5   5/5            1.0                 1.0            [1, 1, 1, 1, 1]
+latest                fp           5   5/5            1.0                 1.0            [1, 1, 1, 1, 1]
+revision              reference    1   1/1            1.0                 3.0            [1]
+revision              baseline     5   1/5            1.8                 2.6            [2, 2, 2, 1, 2]
+revision              antislop     5   1/5            1.8                 2.4            [1, 2, 2, 2, 2]
+revision              fp           5   5/5            1.0                 1.0            [1, 1, 1, 1, 1]
+
+per-site route coverage (routes changed by each single mutation; 24 routes total)
+  forge_antislop_r2    revision              sites: 7;17
+  forge_antislop_r3    revision              sites: 17;0;7
+  forge_antislop_r4    revision              sites: 7;0;17;0
+  forge_antislop_r5    revision              sites: 7;17
+  forge_baseline_r1    revision              sites: 17;0;7
+  forge_baseline_r2    revision              sites: 17;0;7
+  forge_baseline_r3    revision              sites: 17;0;7
+  forge_baseline_r5    revision              sites: 7;17

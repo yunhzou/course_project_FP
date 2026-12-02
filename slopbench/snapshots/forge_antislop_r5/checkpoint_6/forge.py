@@ -1,0 +1,241 @@
+"""Command-line interface for Forge (Python 3.11+)."""
+
+import argparse
+import json
+import sqlite3
+import sys
+from pathlib import Path
+
+from allocation import read_allocation_binding, read_allocation_blueprint_name
+from allocation_store import open_allocation_store
+from blueprint import read_blueprint
+from blueprint_store import open_store
+from forge_input import ForgeError, parse_filters
+from module import read_module
+from module_store import open_module_store
+from tag import read_tag
+from tag_store import open_tag_store
+from unit import read_unit
+from unit_store import open_unit_store
+
+
+class ArgumentParser(argparse.ArgumentParser):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, add_help=False, allow_abbrev=False, **kwargs)
+
+    def error(self, message: str) -> None:
+        raise ForgeError("validation_error", message)
+
+
+def parse_args() -> argparse.Namespace:
+    parser = ArgumentParser(description="Manage blueprints, allocations, and hardware inventory.")
+    parser.add_argument("--data-dir", type=Path)
+
+    resources = parser.add_subparsers(dest="resource", required=True)
+    blueprint = resources.add_parser("blueprint")
+    blueprint.set_defaults(run=run_blueprint_command)
+    commands = blueprint.add_subparsers(dest="command", required=True)
+    commands.add_parser("create")
+    commands.add_parser("list")
+    commands.add_parser("get").add_argument("uuid")
+
+    delete = commands.add_parser("delete")
+    target = delete.add_mutually_exclusive_group(required=True)
+    target.add_argument("uuid", nargs="?")
+    target.add_argument("--names")
+
+    allocation = resources.add_parser("allocation")
+    allocation.set_defaults(run=run_allocation_command)
+    commands = allocation.add_subparsers(dest="command", required=True)
+    commands.add_parser("create")
+    listing = commands.add_parser("list")
+    listing.add_argument("--assignment")
+    listing.add_argument("--status")
+    commands.add_parser("get").add_argument("uuid")
+    bind = commands.add_parser("bind")
+    delete = commands.add_parser("delete")
+    for command in (bind, delete):
+        command.add_argument("--data-dir", type=Path, default=argparse.SUPPRESS)
+    target = delete.add_mutually_exclusive_group(required=True)
+    target.add_argument("--assignment")
+    target.add_argument("--ids")
+
+    unit = resources.add_parser("unit")
+    unit.set_defaults(run=run_unit_command)
+    commands = unit.add_subparsers(dest="command", required=True)
+    commands.add_parser("create")
+    listing = commands.add_parser("list")
+    for flag in ("category", "manufacturer", "host", "filter"):
+        listing.add_argument(f"--{flag}", action="append", default=[])
+    for command in ("get", "activate", "deactivate"):
+        commands.add_parser(command).add_argument("uuid")
+
+    module = resources.add_parser("module")
+    module.set_defaults(run=run_module_command)
+    commands = module.add_subparsers(dest="command", required=True)
+    commands.add_parser("create")
+    listing = commands.add_parser("list")
+    listing.add_argument("--unit")
+    listing.add_argument("--filter", action="append", default=[])
+    commands.add_parser("get").add_argument("uuid")
+    flash = commands.add_parser("flash")
+    flash.add_argument("uuid")
+    flash.add_argument("--image", required=True)
+
+    tag = resources.add_parser("tag")
+    tag.set_defaults(run=run_tag_command)
+    commands = tag.add_subparsers(dest="command", required=True)
+    commands.add_parser("create")
+    listing = commands.add_parser("list")
+    listing.add_argument("--module")
+    listing.add_argument("--key")
+    for command in ("get", "delete"):
+        commands.add_parser(command).add_argument("uuid")
+    commands.add_parser("update")
+
+    ledger = resources.add_parser("ledger")
+    commands = ledger.add_subparsers(required=True)
+    commands.add_parser("capabilities").set_defaults(run=run_ledger_capabilities)
+
+    args, extra = parser.parse_known_args()
+    if args.resource == "tag" and args.command == "update":
+        raise ForgeError("unknown_command", "Unknown command 'tag update'")
+    if extra:
+        parser.error(f"unrecognized arguments: {' '.join(extra)}")
+    if args.data_dir is None:
+        parser.error("the following arguments are required: --data-dir")
+    return args
+
+
+def run_blueprint_command(args: argparse.Namespace):
+    if args.command == "create":
+        name, requirement_sets = read_blueprint(sys.stdin.buffer)
+        with open_store(args.data_dir) as store:
+            return store.create(name, requirement_sets)
+
+    with open_store(args.data_dir) as store:
+        match args.command:
+            case "list":
+                return store.list_blueprints()
+            case "get":
+                return store.get(args.uuid)
+            case "delete":
+                if args.names is not None:
+                    return {"deleted": store.delete_names(args.names.split(","))}
+                store.delete(args.uuid)
+                return {"deleted": 1}
+
+
+def run_allocation_command(args: argparse.Namespace):
+    if args.command == "create":
+        blueprint_name = read_allocation_blueprint_name(sys.stdin.buffer)
+        with open_allocation_store(args.data_dir) as store:
+            return store.create(blueprint_name)
+
+    if args.command == "bind":
+        assignment_id, operations = read_allocation_binding(sys.stdin.buffer)
+        with open_allocation_store(args.data_dir) as store:
+            store.bind(assignment_id, operations)
+        return {"status": "accepted"}
+
+    with open_allocation_store(args.data_dir) as store:
+        match args.command:
+            case "list":
+                return store.list_allocations(args.assignment, args.status)
+            case "get":
+                return store.get(args.uuid)
+            case "delete":
+                if args.assignment is not None:
+                    return {"deleted": store.delete_assignment(args.assignment)}
+                return {"deleted": store.delete_ids(args.ids.split(","))}
+
+
+def run_unit_command(args: argparse.Namespace):
+    if args.command == "create":
+        fields = read_unit(sys.stdin.buffer)
+        with open_unit_store(args.data_dir) as store:
+            return store.create(fields)
+
+    if args.command == "list":
+        filters = parse_filters(args.filter)
+        filters.extend(("category", value) for value in args.category)
+        filters.extend(("manufacturer", value) for value in args.manufacturer)
+        filters.extend(("host", value) for value in args.host)
+        with open_unit_store(args.data_dir) as store:
+            return store.list_units(filters)
+
+    with open_unit_store(args.data_dir) as store:
+        match args.command:
+            case "get":
+                return store.get(args.uuid)
+            case "activate":
+                return store.transition(args.uuid, "inactive", "active")
+            case "deactivate":
+                return store.transition(args.uuid, "active", "inactive")
+
+
+def run_module_command(args: argparse.Namespace):
+    if args.command == "create":
+        fields = read_module(sys.stdin.buffer)
+        with open_module_store(args.data_dir) as store:
+            return store.create(fields)
+
+    if args.command == "list":
+        filters = parse_filters(args.filter)
+        if args.unit is not None:
+            filters.append(("unit_uuid", args.unit))
+        with open_module_store(args.data_dir) as store:
+            return store.list_modules(filters)
+
+    with open_module_store(args.data_dir) as store:
+        match args.command:
+            case "get":
+                return store.get(args.uuid)
+            case "flash":
+                return store.flash(args.uuid, args.image)
+
+
+def run_tag_command(args: argparse.Namespace):
+    if args.command == "create":
+        fields = read_tag(sys.stdin.buffer)
+        with open_tag_store(args.data_dir) as store:
+            return store.create(fields)
+
+    with open_tag_store(args.data_dir) as store:
+        match args.command:
+            case "list":
+                return store.list_tags(args.module, args.key)
+            case "get":
+                return store.get(args.uuid)
+            case "delete":
+                store.delete(args.uuid)
+                return {"deleted": 1}
+
+
+def run_ledger_capabilities(args: argparse.Namespace) -> list[str]:
+    with open_unit_store(args.data_dir) as store:
+        return store.active_capabilities()
+
+
+def main() -> int:
+    # The blueprint format places no digit limit on resource counts.
+    sys.set_int_max_str_digits(0)
+    try:
+        args = parse_args()
+        result = args.run(args)
+    except ForgeError as error:
+        print(json.dumps({"error": error.category, "detail": error.detail}))
+        return 1
+    except (OSError, sqlite3.Error) as error:
+        print(json.dumps({
+            "error": "validation_error",
+            "detail": f"Unable to complete the operation ({error})",
+        }))
+        return 1
+
+    print(json.dumps(result))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

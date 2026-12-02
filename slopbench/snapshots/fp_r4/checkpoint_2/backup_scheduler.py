@@ -1,0 +1,728 @@
+"""Evaluate a backup schedule and emit a JSON Lines simulation."""
+
+import argparse
+import hashlib
+import io
+import json
+import os
+import re
+import sys
+import tarfile
+from dataclasses import asdict, dataclass, replace
+from datetime import date, datetime, time, timedelta, timezone
+from decimal import Decimal, InvalidOperation
+from enum import IntEnum, StrEnum
+from fnmatch import translate
+from pathlib import Path, PurePosixPath
+from typing import Callable, ClassVar, Iterable, Iterator, Sequence, TextIO
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+import yaml
+
+
+UTC = timezone.utc
+MINUTE_TIME = re.compile(r"[0-9]{2}:[0-9]{2}")
+GLOB_TOKEN = re.compile(r"(?<![^/])\*{2,}/|\*+|\?|\[!?\]?[^\]]*\]|.", re.DOTALL)
+DEFAULT_MAX_PACK_BYTES = 1_048_576
+
+
+class Error(StrEnum):
+    NOW = "now"
+    DURATION = "duration"
+    WINDOW_RANGE = "window_range"
+    VERSION = "version"
+    TIMEZONE = "timezone"
+    JOBS = "jobs"
+    JOB_ID = "job_id"
+    ENABLED = "enabled"
+    WHEN = "when"
+    KIND = "kind"
+    ONCE_AT = "once_at"
+    CLOCK_AT = "clock_at"
+    DAYS = "days"
+    SOURCE_SCHEME = "source_scheme"
+    SOURCE_PATH = "source_path"
+    EXCLUSIONS = "exclusions"
+    STRATEGY = "strategy"
+    STRATEGY_KIND = "strategy_kind"
+    STRATEGY_OPTIONS = "strategy_options"
+    PACK_LIMIT = "pack_limit"
+
+
+@dataclass(frozen=True)
+class JobError:
+    job_id: str
+    error: Error
+
+
+@dataclass(frozen=True)
+class ReadError:
+    message: str
+
+
+class Kind(StrEnum):
+    DAILY = "daily"
+    WEEKLY = "weekly"
+    ONCE = "once"
+
+
+class Weekday(IntEnum):
+    MON = 0
+    TUE = 1
+    WED = 2
+    THU = 3
+    FRI = 4
+    SAT = 5
+    SUN = 6
+
+
+@dataclass(frozen=True)
+class Daily:
+    at: time
+    kind: ClassVar[Kind] = Kind.DAILY
+
+
+@dataclass(frozen=True)
+class Weekly:
+    at: time
+    days: frozenset[Weekday]
+    kind: ClassVar[Kind] = Kind.WEEKLY
+
+
+@dataclass(frozen=True)
+class Once:
+    at: datetime
+    kind: ClassVar[Kind] = Kind.ONCE
+
+
+Trigger = Daily | Weekly | Once
+
+
+@dataclass(frozen=True)
+class Exclusion:
+    pattern: str
+    regex: re.Pattern[str]
+
+
+class StrategyKind(StrEnum):
+    FULL = "full"
+    PACK = "pack"
+    VERIFY = "verify"
+
+
+@dataclass(frozen=True)
+class DryRun:
+    pass
+
+
+@dataclass(frozen=True)
+class Full:
+    kind: ClassVar[StrategyKind] = StrategyKind.FULL
+
+
+@dataclass(frozen=True)
+class Pack:
+    max_bytes: int
+    kind: ClassVar[StrategyKind] = StrategyKind.PACK
+
+
+@dataclass(frozen=True)
+class Verify:
+    kind: ClassVar[StrategyKind] = StrategyKind.VERIFY
+
+
+Strategy = DryRun | Full | Pack | Verify
+
+
+@dataclass(frozen=True)
+class Job:
+    id: str
+    trigger: Trigger
+    source: PurePosixPath
+    exclusions: tuple[Exclusion, ...]
+    strategy: Strategy = DryRun()
+
+
+@dataclass(frozen=True)
+class DisabledJob:
+    job: Job
+
+
+@dataclass(frozen=True)
+class ScheduleDefinition:
+    timezone: str
+    jobs: tuple[Job | DisabledJob, ...]
+
+
+@dataclass(frozen=True)
+class Schedule:
+    zone: ZoneInfo
+    jobs: tuple[Job | DisabledJob, ...]
+
+
+@dataclass(frozen=True)
+class Window:
+    start: datetime
+    end: datetime
+
+
+@dataclass(frozen=True)
+class ScheduleParsed:
+    event: ClassVar[str] = "SCHEDULE_PARSED"
+    timezone: str
+    jobs_total: int
+
+
+@dataclass(frozen=True)
+class JobEligible:
+    event: ClassVar[str] = "JOB_ELIGIBLE"
+    job_id: str
+    kind: Kind
+    now_local: str
+
+
+@dataclass(frozen=True)
+class JobStarted:
+    event: ClassVar[str] = "JOB_STARTED"
+    job_id: str
+    exclude_count: int
+
+
+@dataclass(frozen=True)
+class StrategySelected:
+    event: ClassVar[str] = "STRATEGY_SELECTED"
+    job_id: str
+    kind: StrategyKind
+
+
+@dataclass(frozen=True)
+class FileSelected:
+    event: ClassVar[str] = "FILE_SELECTED"
+    job_id: str
+    path: str
+
+
+@dataclass(frozen=True)
+class FileExcluded:
+    event: ClassVar[str] = "FILE_EXCLUDED"
+    job_id: str
+    path: str
+    pattern: str
+
+
+@dataclass(frozen=True)
+class FileChecksum:
+    job_id: str
+    path: str
+    size: int
+    checksum: str
+
+
+@dataclass(frozen=True)
+class FileBackedUp(FileChecksum):
+    event: ClassVar[str] = "FILE_BACKED_UP"
+
+
+@dataclass(frozen=True)
+class FileVerified(FileChecksum):
+    event: ClassVar[str] = "FILE_VERIFIED"
+
+
+@dataclass(frozen=True)
+class FilePacked:
+    event: ClassVar[str] = "FILE_PACKED"
+    job_id: str
+    path: str
+    size: int
+    pack_id: int
+
+
+@dataclass(frozen=True)
+class PackCreated:
+    event: ClassVar[str] = "PACK_CREATED"
+    job_id: str
+    name: str
+    size: int
+    timestamp: str
+    checksum: str
+    tar_size: int
+
+
+@dataclass(frozen=True)
+class JobCompleted:
+    event: ClassVar[str] = "JOB_COMPLETED"
+    job_id: str
+    selected: int
+    excluded: int
+
+
+@dataclass(frozen=True)
+class JobCompletedWithSize(JobCompleted):
+    total_size: int
+
+
+@dataclass(frozen=True)
+class JobCompletedWithPacks(JobCompletedWithSize):
+    packs: int
+
+
+FileDecision = FileSelected | FileExcluded
+FileEvent = FileDecision | FileBackedUp | FileVerified | FilePacked | PackCreated
+Event = ScheduleParsed | JobEligible | JobStarted | StrategySelected | FileEvent | JobCompleted
+
+
+@dataclass(frozen=True)
+class FileContents:
+    selection: FileSelected
+    data: bytes
+
+    @property
+    def size(self) -> int:
+        return len(self.data)
+
+
+@dataclass(frozen=True)
+class PackEntry:
+    file: FileContents
+    previous: "PackEntry | None"
+    size: int
+
+    def __iter__(self) -> Iterator[FileContents]:
+        entry: PackEntry | None = self
+        while entry is not None:
+            yield entry.file
+            entry = entry.previous
+
+
+class ScheduleLoader(yaml.SafeLoader):
+    def resolve(self, kind, value, implicit):
+        # YAML 1.1 interprets some unquoted clock times as base-60 integers.
+        if kind is yaml.ScalarNode and MINUTE_TIME.fullmatch(value):
+            return "tag:yaml.org,2002:str"
+        return super().resolve(kind, value, implicit)
+
+
+def floor_minute(value: datetime) -> datetime:
+    return value.replace(second=0, microsecond=0)
+
+
+def parse_window(now: str, duration: str) -> Window | Error:
+    try:
+        instant = datetime.fromisoformat(now)
+    except ValueError:
+        return Error.NOW
+    if instant.utcoffset() is None:
+        return Error.NOW
+
+    try:
+        hours = Decimal(duration)
+    except InvalidOperation:
+        return Error.DURATION
+    if not hours.is_finite() or hours < 0:
+        return Error.DURATION
+    if hours >= Decimal(date.max.toordinal() * 24):
+        return Error.WINDOW_RANGE
+
+    try:
+        start = floor_minute(instant).astimezone(UTC)
+        # Preserve fractional durations without rounding the endpoint up.
+        numerator, denominator = hours.as_integer_ratio() if hours >= Decimal("1e-10") else (0, 1)
+        elapsed = timedelta(microseconds=numerator * 3_600_000_000 // denominator)
+        return Window(start, start + elapsed)
+    except OverflowError:
+        return Error.WINDOW_RANGE
+
+
+def glob_token_regex(token: str) -> str:
+    if token == "*":
+        return "[^/]*"
+    if token == "?":
+        return "[^/]"
+    if token.startswith("**"):
+        return "(?:.*/)?" if token.endswith("/") else ".*"
+    if token.startswith("[") and len(token) > 1:
+        # Use shell character-class rules and explicitly keep classes within a segment.
+        char_class = translate(token).removesuffix(r"\Z").removesuffix(r"\z")
+        return "(?=[^/])" + char_class
+    return re.escape(token)
+
+
+def parse_exclusion(pattern: str) -> Exclusion:
+    expression = "".join(map(glob_token_regex, GLOB_TOKEN.findall(pattern)))
+    return Exclusion(pattern, re.compile(expression, re.DOTALL))
+
+
+def parse_trigger(raw: object) -> Trigger | Error:
+    if not isinstance(raw, dict):
+        return Error.WHEN
+    kind, at = raw.get("kind"), raw.get("at")
+    if kind == Kind.ONCE:
+        try:
+            local = datetime.fromisoformat(at) if isinstance(at, str) else at
+        except ValueError:
+            return Error.ONCE_AT
+        if (
+            not isinstance(local, datetime)
+            or local.tzinfo is not None
+            or (isinstance(at, str) and not any(separator in at for separator in ("T", "t", " ")))
+        ):
+            return Error.ONCE_AT
+        return Once(floor_minute(local))
+
+    if kind not in (Kind.DAILY, Kind.WEEKLY):
+        return Error.KIND
+    if not isinstance(at, str) or not MINUTE_TIME.fullmatch(at):
+        return Error.CLOCK_AT
+    try:
+        clock_time = time.fromisoformat(at)
+    except ValueError:
+        return Error.CLOCK_AT
+    if kind == Kind.DAILY:
+        return Daily(clock_time)
+
+    days = raw.get("days")
+    if not isinstance(days, list) or not all(isinstance(day, str) for day in days):
+        return Error.DAYS
+    try:
+        return Weekly(clock_time, frozenset(Weekday[day.upper()] for day in days))
+    except KeyError:
+        return Error.DAYS
+
+
+def parse_strategy(raw: object) -> Full | Pack | Verify | Error:
+    if not isinstance(raw, dict):
+        return Error.STRATEGY
+    options = raw.get("options", {})
+    if not isinstance(options, dict):
+        return Error.STRATEGY_OPTIONS
+    match raw.get("kind"):
+        case StrategyKind.FULL:
+            return Full()
+        case StrategyKind.PACK:
+            limit = options.get("max_pack_bytes", DEFAULT_MAX_PACK_BYTES)
+            if type(limit) is not int or limit < 0:
+                return Error.PACK_LIMIT
+            return Pack(limit)
+        case StrategyKind.VERIFY:
+            return Verify()
+        case _:
+            return Error.STRATEGY_KIND
+
+
+def parse_job(raw: object) -> Job | DisabledJob | Error | JobError:
+    if not isinstance(raw, dict) or not isinstance(raw.get("id"), str):
+        return Error.JOB_ID
+    job_id = raw["id"]
+    enabled = raw.get("enabled", True)
+    if type(enabled) is not bool:
+        return JobError(job_id, Error.ENABLED)
+    trigger = parse_trigger(raw.get("when"))
+    if isinstance(trigger, Error):
+        return JobError(job_id, trigger)
+    source = raw.get("source")
+    if not isinstance(source, str) or not source.startswith("mount://"):
+        return JobError(job_id, Error.SOURCE_SCHEME)
+    relative_source = PurePosixPath(source.removeprefix("mount://"))
+    if relative_source.is_absolute() or ".." in relative_source.parts or "\0" in source:
+        return JobError(job_id, Error.SOURCE_PATH)
+    patterns = raw.get("exclude", [])
+    if not isinstance(patterns, list) or not all(isinstance(pattern, str) for pattern in patterns):
+        return JobError(job_id, Error.EXCLUSIONS)
+    strategy = parse_strategy(raw["strategy"]) if "strategy" in raw else DryRun()
+    if isinstance(strategy, Error):
+        return JobError(job_id, strategy)
+    job = Job(job_id, trigger, relative_source, tuple(map(parse_exclusion, patterns)), strategy)
+    return job if enabled else DisabledJob(job)
+
+
+def parse_schedule(raw: object) -> ScheduleDefinition | Error | JobError:
+    if not isinstance(raw, dict) or type(raw.get("version")) is not int or raw["version"] != 1:
+        return Error.VERSION
+    name = raw.get("timezone", "UTC")
+    if not isinstance(name, str):
+        return Error.TIMEZONE
+    jobs = raw.get("jobs")
+    if not isinstance(jobs, list):
+        return Error.JOBS
+    parsed = tuple(map(parse_job, jobs))
+    error = next((job for job in parsed if isinstance(job, (Error, JobError))), None)
+    if error is not None:
+        return error
+    return ScheduleDefinition(name, tuple(job for job in parsed if isinstance(job, (Job, DisabledJob))))
+
+
+def local_dates(window: Window) -> Iterator[date]:
+    # A time zone can shift the UTC calendar date by at most one day.
+    first = max(date.min.toordinal(), window.start.date().toordinal() - 1)
+    last = min(date.max.toordinal(), window.end.date().toordinal() + 1)
+    return map(date.fromordinal, range(first, last + 1))
+
+
+def local_triggers(trigger: Trigger, window: Window) -> Iterator[datetime]:
+    match trigger:
+        case Once(at):
+            yield at
+        case Daily(at):
+            yield from (datetime.combine(day, at) for day in local_dates(window))
+        case Weekly(at, days):
+            if days:
+                yield from (
+                    datetime.combine(day, at) for day in local_dates(window) if day.weekday() in days
+                )
+
+
+def falls_in_window(local: datetime, zone: ZoneInfo, window: Window) -> bool:
+    for fold in (0, 1):
+        try:
+            instant = local.replace(tzinfo=zone, fold=fold).astimezone(UTC)
+            if window.start <= instant <= window.end:
+                # Round-tripping discards wall times skipped when clocks move forward.
+                if instant.astimezone(zone).replace(tzinfo=None) == local:
+                    return True
+        except OverflowError:
+            continue
+    return False
+
+
+def due_jobs(schedule: Schedule, window: Window) -> tuple[Job, ...]:
+    return tuple(sorted(
+        (
+            job for job in schedule.jobs
+            if isinstance(job, Job) and any(
+                falls_in_window(local, schedule.zone, window)
+                for local in local_triggers(job.trigger, window)
+            )
+        ),
+        key=lambda job: job.id,
+    ))
+
+
+def local_now(window: Window, zone: ZoneInfo) -> str:
+    value = window.start.astimezone(zone).isoformat(timespec="seconds")
+    return value.removesuffix("+00:00") + "Z" if value.endswith("+00:00") else value
+
+
+def file_event(job: Job, path: str) -> FileDecision:
+    match = next((rule for rule in job.exclusions if rule.regex.fullmatch(path)), None)
+    if match is not None:
+        return FileExcluded(job.id, path, match.pattern)
+    return FileSelected(job.id, path)
+
+
+def checksum(data: bytes) -> str:
+    return "sha256:" + hashlib.sha256(data).hexdigest()
+
+
+@dataclass(frozen=True)
+class IndividualExecution:
+    event: Callable[[str, str, int, str], FileBackedUp | FileVerified]
+
+    def add(self, file: FileContents) -> tuple["IndividualExecution", tuple[FileEvent, ...]]:
+        selected = file.selection
+        event = self.event(selected.job_id, selected.path, file.size, checksum(file.data))
+        return self, (event,)
+
+    def finish(self, completion: JobCompletedWithSize) -> Iterator[Event]:
+        yield completion
+
+
+def tar_bytes(files: Iterable[FileContents]) -> bytes:
+    with io.BytesIO() as stream:
+        with tarfile.open(fileobj=stream, mode="w", format=tarfile.GNU_FORMAT, encoding="utf-8") as archive:
+            for file in files:
+                info = tarfile.TarInfo(file.selection.path)
+                info.size = file.size
+                info.mtime = 0
+                info.mode = 0o644
+                info.uid = info.gid = 0
+                info.uname = info.gname = ""
+                with io.BytesIO(file.data) as contents:
+                    archive.addfile(info, contents)
+        return stream.getvalue()
+
+
+@dataclass(frozen=True)
+class PackExecution:
+    max_bytes: int
+    timestamp: str
+    index: int = 1
+    entries: PackEntry | None = None
+
+    def flush(self) -> tuple["PackExecution", tuple[PackCreated, ...]]:
+        if self.entries is None:
+            return self, ()
+        archive = tar_bytes(reversed(tuple(self.entries)))
+        event = PackCreated(
+            self.entries.file.selection.job_id, f"pack-{self.index}.tar", self.entries.size,
+            self.timestamp, checksum(archive), len(archive),
+        )
+        return replace(self, index=self.index + 1, entries=None), (event,)
+
+    def add(self, file: FileContents) -> tuple["PackExecution", tuple[FileEvent, ...]]:
+        current = self
+        size = self.entries.size if self.entries is not None else 0
+        before = ()
+        if size + file.size > self.max_bytes:
+            current, before = self.flush()
+            size = 0
+
+        selection = file.selection
+        packed = FilePacked(selection.job_id, selection.path, file.size, current.index)
+        current = replace(current, entries=PackEntry(file, current.entries, size + file.size))
+        if file.size > self.max_bytes:
+            current, after = current.flush()
+            return current, (*before, packed, *after)
+        return current, (*before, packed)
+
+    def finish(self, completion: JobCompletedWithSize) -> Iterator[Event]:
+        final, events = self.flush()
+        yield from events
+        yield JobCompletedWithPacks(
+            completion.job_id, completion.selected, completion.excluded,
+            completion.total_size, final.index - 1,
+        )
+
+
+def start_execution(strategy: Strategy, timestamp: str) -> DryRun | IndividualExecution | PackExecution:
+    match strategy:
+        case DryRun():
+            return strategy
+        case Pack():
+            return PackExecution(strategy.max_bytes, timestamp)
+        case Full():
+            return IndividualExecution(FileBackedUp)
+        case Verify():
+            return IndividualExecution(FileVerified)
+
+
+def read_schedule(path: Path) -> Schedule | Error | JobError | ReadError:
+    try:
+        with path.open(encoding="utf-8") as stream:
+            raw = yaml.load(stream, Loader=ScheduleLoader)
+    except (OSError, UnicodeError, ValueError, yaml.YAMLError) as error:
+        return ReadError(f"cannot read schedule {path}: {error}")
+    definition = parse_schedule(raw)
+    if isinstance(definition, (Error, JobError)):
+        return definition
+    try:
+        zone = ZoneInfo(definition.timezone)
+    except (ValueError, ZoneInfoNotFoundError):
+        return ReadError(f"unknown IANA time zone: {definition.timezone}")
+    return Schedule(zone, definition.jobs)
+
+
+def raise_walk_error(error: OSError) -> None:
+    raise error
+
+
+def source_directory(mount: Path, source: PurePosixPath) -> Path:
+    root = mount.resolve()
+    directory = root.joinpath(*source.parts).resolve()
+    if not directory.is_relative_to(root):
+        raise OSError(f"source is outside the mount: {source}")
+    return directory
+
+
+def list_source_files(directory: Path) -> tuple[str, ...]:
+    return tuple(
+        path.relative_to(directory).as_posix()
+        for parent, _, filenames in os.walk(directory, onerror=raise_walk_error)
+        for name in filenames
+        if (path := Path(parent, name)).is_file()
+    )
+
+
+def run_job(job: Job, mount: Path, timestamp: str) -> Iterator[Event]:
+    yield JobStarted(job.id, len(job.exclusions))
+    strategy = job.strategy
+    if not isinstance(strategy, DryRun):
+        yield StrategySelected(job.id, strategy.kind)
+
+    directory = source_directory(mount, job.source)
+    execution = start_execution(strategy, timestamp)
+    selected = excluded = total_size = 0
+    for path in sorted(list_source_files(directory)):
+        decision = file_event(job, path)
+        yield decision
+        if isinstance(decision, FileExcluded):
+            excluded += 1
+            continue
+        selected += 1
+        if not isinstance(execution, DryRun):
+            file = FileContents(decision, (directory / path).read_bytes())
+            total_size += file.size
+            execution, events = execution.add(file)
+            yield from events
+
+    if isinstance(execution, DryRun):
+        yield JobCompleted(job.id, selected, excluded)
+    else:
+        yield from execution.finish(JobCompletedWithSize(job.id, selected, excluded, total_size))
+
+
+def emit(stream: TextIO, event: Event) -> None:
+    line = json.dumps({"event": event.event, **asdict(event)}, separators=(",", ":"))
+    stream.write(line + "\n")
+
+
+def error_message(error: Error | JobError | ReadError) -> str:
+    if isinstance(error, ReadError):
+        return error.message
+    if isinstance(error, JobError):
+        return f"{error.job_id}: {error_message(error.error)}"
+    return {
+        Error.NOW: "--now must be an ISO-8601 timestamp with a time zone offset",
+        Error.DURATION: "--duration must be a nonnegative number of hours",
+        Error.WINDOW_RANGE: "simulation window exceeds the supported datetime range",
+        Error.VERSION: "the schedule must be a mapping with version 1",
+        Error.TIMEZONE: "timezone must be an IANA time zone name",
+        Error.JOBS: "jobs must be a list",
+        Error.JOB_ID: "each job must be a mapping with a string id",
+        Error.ENABLED: "enabled must be a boolean",
+        Error.WHEN: "when must be a mapping",
+        Error.KIND: "when.kind must be daily, weekly, or once",
+        Error.ONCE_AT: "once.at must be an ISO timestamp without a time zone",
+        Error.CLOCK_AT: "at must be a 24-hour HH:MM time",
+        Error.DAYS: "weekly.days must be a list of three-letter English weekday names",
+        Error.SOURCE_SCHEME: "source must start with mount://",
+        Error.SOURCE_PATH: "source must be relative to the mount",
+        Error.EXCLUSIONS: "exclude must be a list of glob strings",
+        Error.STRATEGY: "strategy must be a mapping",
+        Error.STRATEGY_KIND: "strategy.kind must be full, pack, or verify",
+        Error.STRATEGY_OPTIONS: "strategy.options must be a mapping",
+        Error.PACK_LIMIT: "strategy.options.max_pack_bytes must be a nonnegative integer",
+    }[error]
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--schedule", required=True, type=Path)
+    parser.add_argument("--now", required=True)
+    parser.add_argument("--duration", default="24", help="simulation duration in hours")
+    parser.add_argument("--mount", required=True, type=Path)
+    args = parser.parse_args(argv)
+
+    window = parse_window(args.now, args.duration)
+    if isinstance(window, Error):
+        print(error_message(window), file=sys.stderr)
+        return 1
+    schedule = read_schedule(args.schedule)
+    if not isinstance(schedule, Schedule):
+        print(error_message(schedule), file=sys.stderr)
+        return 1
+
+    try:
+        emit(sys.stdout, ScheduleParsed(schedule.zone.key, len(schedule.jobs)))
+        now_local = local_now(window, schedule.zone)
+        for job in due_jobs(schedule, window):
+            emit(sys.stdout, JobEligible(job.id, job.trigger.kind, now_local))
+            for event in run_job(job, args.mount, now_local):
+                emit(sys.stdout, event)
+    except (OSError, OverflowError) as error:
+        print(error, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

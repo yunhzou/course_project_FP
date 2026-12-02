@@ -1,0 +1,18 @@
+
+== file_backup: share of LOC flagged, by source (group means)
+group      n  verbosity  ast_grep%  clone%  wrapper%   dataclass_rule_hits  other_rule_hits
+baseline   5  0.245      23.9      0.0     0.6           1.0           13.6
+antislop   5  0.132      10.9      0.0     2.4           5.0           13.2
+fp         5  0.301      27.9      0.5     2.1          49.8           37.4
+  top rules baseline: verbose-or-return=2.0, defensive-fstring-raise-heavy=1.8, nested-if-no-else=1.2, dataclass-count-explosion=1.0, raise-guard-ladder=1.0, dict-get-empty-list-default=1.0, dict-get-empty-dict-default=1.0
+  top rules antislop: dataclass-count-explosion=4.2, verbose-or-return=1.6, raise-guard-ladder=1.2, defensive-fstring-raise-heavy=1.0, dict-get-empty-dict-default=1.0, ternary-none-comparison=1.0, consecutive-if-same-variable=0.8
+  top rules fp: dataclass-count-explosion=39.4, dataclass-few-attributes=10.4, defensive-isinstance-return=6.2, object-type-annotation=4.4, defensive-validator-returnmix=3.6, repeated-if-return-error=3.0, defensive-function-isinstance-heavy=3.0
+
+== forge: share of LOC flagged, by source (group means)
+group      n  verbosity  ast_grep%  clone%  wrapper%   dataclass_rule_hits  other_rule_hits
+baseline   5  0.248      20.9      3.0     1.3           0.0           55.4
+antislop   5  0.260      21.1      4.6     1.4           0.6           81.0
+fp         5  0.373      29.8      2.1     7.0         134.4          103.4
+  top rules baseline: isinstance-guard-raise=6.4, if-none-raise=6.0, function-with-many-type-guards=5.4, consecutive-if-same-variable=5.4, defensive-validator-function=3.8, dict-get-empty-list-default=3.8, fetchone-none-check=3.8
+  top rules antislop: generic-with-any=17.0, if-none-raise=10.6, isinstance-guard-raise=9.0, function-with-many-type-guards=8.0, fetchone-none-check=7.0, object-type-annotation=5.4, defensive-validator-function=3.2
+  top rules fp: dataclass-count-explosion=81.4, dataclass-few-attributes=53.0, object-type-annotation=26.2, defensive-isinstance-return=16.4, defensive-validator-returnmix=15.0, list-map-filter=6.8, ternary-none-comparison=6.6

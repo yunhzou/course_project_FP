@@ -1,0 +1,1068 @@
+import argparse
+import json
+import sqlite3
+import sys
+from collections.abc import Callable, Iterable
+from contextlib import closing
+from dataclasses import dataclass, replace
+from datetime import datetime, timezone
+from enum import Enum
+from pathlib import Path
+from typing import ClassVar, Generic, Protocol, TypeVar
+from uuid import UUID, uuid4
+
+
+class ErrorKind(str, Enum):
+    VALIDATION = "validation_error"
+    INVALID_OPERATION = "invalid_operation"
+    INVALID_TRANSITION = "invalid_transition"
+    NOT_FOUND = "not_found"
+    DUPLICATE_ASSIGNMENT = "duplicate_assignment"
+    CONFLICT = "conflict"
+
+
+@dataclass(frozen=True)
+class Error:
+    kind: ErrorKind
+    detail: str
+
+
+@dataclass(frozen=True)
+class Requirement:
+    resource_type: str
+    resource_count: int
+
+    def to_json(self) -> dict:
+        return {
+            "resource_type": self.resource_type,
+            "resource_count": self.resource_count,
+        }
+
+
+@dataclass(frozen=True)
+class ConstrainedRequirement(Requirement):
+    capabilities: tuple[str, ...]
+
+    def to_json(self) -> dict:
+        return {**super().to_json(), "capabilities": list(self.capabilities)}
+
+
+@dataclass(frozen=True)
+class Draft:
+    name: str
+    requirement_sets: tuple[Requirement, ...]
+
+
+@dataclass(frozen=True)
+class Blueprint:
+    uuid: UUID
+    created_at: datetime
+    draft: Draft
+
+    def to_json(self) -> dict:
+        return {
+            "uuid": str(self.uuid),
+            "name": self.draft.name,
+            "requirement_sets": [item.to_json() for item in self.draft.requirement_sets],
+            "created_at": self.created_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        }
+
+
+@dataclass(frozen=True)
+class Violations:
+    details: tuple[str, ...]
+
+
+def parse_capabilities(value: object, field: str) -> tuple[str, ...] | Violations:
+    if isinstance(value, list) and all(isinstance(item, str) for item in value):
+        return tuple(value)
+    return Violations((f"{field} must be an array of strings",))
+
+
+def parse_requirement(value: object, index: int) -> Requirement | Violations:
+    field = f"requirement_sets[{index}]"
+    if not isinstance(value, dict):
+        return Violations((f"{field} must be an object",))
+
+    unknown = value.keys() - {"resource_type", "resource_count", "capabilities"}
+    unsupported = tuple(f"{field} contains unsupported key {key!r}" for key in sorted(unknown))
+    resource_type = value.get("resource_type")
+    resource_count = value.get("resource_count")
+    type_errors = () if isinstance(resource_type, str) else (
+        f"{field}.resource_type must be present and a string",
+    )
+    count_errors = () if type(resource_count) is int and resource_count > 0 else (
+        f"{field}.resource_count must be present and a positive integer",
+    )
+    capabilities = (
+        parse_capabilities(value["capabilities"], f"{field}.capabilities")
+        if "capabilities" in value else None
+    )
+    capability_errors = capabilities.details if isinstance(capabilities, Violations) else ()
+    errors = unsupported + type_errors + count_errors + capability_errors
+    if errors:
+        return Violations(errors)
+    if isinstance(capabilities, tuple):
+        return ConstrainedRequirement(resource_type, resource_count, capabilities)
+    return Requirement(resource_type, resource_count)
+
+
+def parse_requirements(value: object) -> tuple[Requirement, ...] | Violations:
+    if not isinstance(value, list) or not value:
+        return Violations(("requirement_sets must be present and a non-empty array",))
+    parsed = tuple(parse_requirement(item, index) for index, item in enumerate(value))
+    errors = tuple(detail for item in parsed if isinstance(item, Violations) for detail in item.details)
+    if errors:
+        return Violations(errors)
+    return tuple(item for item in parsed if isinstance(item, Requirement))
+
+
+def parse_draft(value: object) -> Draft | Error:
+    if not isinstance(value, dict):
+        return Error(ErrorKind.VALIDATION, "Blueprint input must be a JSON object")
+    name = value.get("name")
+    name_errors = () if isinstance(name, str) and name else (
+        "name must be present and a non-empty string",
+    )
+    requirements = parse_requirements(value.get("requirement_sets"))
+    requirement_errors = requirements.details if isinstance(requirements, Violations) else ()
+    errors = name_errors + requirement_errors
+    if errors:
+        return Error(ErrorKind.VALIDATION, "; ".join(errors))
+    return Draft(name, requirements)
+
+
+class BindingStatus(str, Enum):
+    UNBOUND = "unbound"
+    BOUND = "bound"
+
+
+@dataclass(frozen=True)
+class Unbound:
+    status: ClassVar[BindingStatus] = BindingStatus.UNBOUND
+
+
+@dataclass(frozen=True)
+class Bound:
+    assignment_id: UUID
+    status: ClassVar[BindingStatus] = BindingStatus.BOUND
+
+
+@dataclass(frozen=True)
+class Allocation:
+    uuid: UUID
+    blueprint_name: str
+    requirement_set_index: int
+    created_at: datetime
+
+    binding: Unbound | Bound = Unbound()
+
+    def to_json(self) -> dict:
+        return {
+            "uuid": str(self.uuid),
+            "blueprint_name": self.blueprint_name,
+            "requirement_set_index": self.requirement_set_index,
+            "binding_status": self.binding.status.value,
+            "assignment_id": str(self.binding.assignment_id) if isinstance(self.binding, Bound) else None,
+            "created_at": self.created_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        }
+
+
+Blueprints = tuple[Blueprint, ...]
+Allocations = tuple[Allocation, ...]
+
+
+@dataclass(frozen=True)
+class UnitDetails:
+    category: str
+    manufacturer: str
+    host: str
+    capacity: int
+    capabilities: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True)
+class TopLevel:
+    pass
+
+
+ParentID = TypeVar("ParentID", str, UUID)
+
+
+@dataclass(frozen=True)
+class ChildOf(Generic[ParentID]):
+    identifier: ParentID
+
+
+@dataclass(frozen=True)
+class UnitDraft:
+    details: UnitDetails
+    parent: TopLevel | ChildOf[str]
+
+
+class UnitStatus(str, Enum):
+    ACTIVE = "active"
+    INACTIVE = "inactive"
+
+
+@dataclass(frozen=True)
+class Unit:
+    uuid: UUID
+    created_at: datetime
+    details: UnitDetails
+    parent: TopLevel | ChildOf[UUID]
+    module_uuids: tuple[UUID, ...] = ()
+    status: UnitStatus = UnitStatus.ACTIVE
+
+    @property
+    def reserved_capacity(self) -> int:
+        return self.details.capacity if self.status is UnitStatus.INACTIVE else 0
+
+    def scalar_fields(self) -> dict[str, str | int | None]:
+        return {
+            "uuid": str(self.uuid),
+            "category": self.details.category,
+            "manufacturer": self.details.manufacturer,
+            "host": self.details.host,
+            "status": self.status.value,
+            "parent_uuid": str(self.parent.identifier) if isinstance(self.parent, ChildOf) else None,
+            "capacity": self.details.capacity,
+            "created_at": self.created_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        }
+
+    def creation_fields(self) -> dict:
+        return {
+            **self.scalar_fields(),
+            "module_uuids": sorted(map(str, self.module_uuids)),
+        }
+
+    def to_json(self) -> dict:
+        return {
+            **self.creation_fields(),
+            "capabilities": sorted(self.details.capabilities),
+            "reserved_capacity": self.reserved_capacity,
+        }
+
+
+Units = tuple[Unit, ...]
+
+
+@dataclass(frozen=True)
+class State:
+    blueprints: Blueprints
+    allocations: Allocations
+    units: Units = ()
+
+
+@dataclass(frozen=True)
+class Listed:
+    blueprints: Blueprints
+
+    def to_json(self) -> list[dict]:
+        return [item.to_json() for item in self.blueprints]
+
+
+@dataclass(frozen=True)
+class Deleted:
+    count: int
+
+    def to_json(self) -> dict:
+        return {"deleted": self.count}
+
+
+@dataclass(frozen=True)
+class Write:
+    blueprints: Blueprints
+    response: Blueprint | Deleted
+
+
+@dataclass(frozen=True)
+class ListedAllocations:
+    allocations: Allocations
+
+    def to_json(self) -> list[dict]:
+        return [item.to_json() for item in self.allocations]
+
+
+@dataclass(frozen=True)
+class Accepted:
+    def to_json(self) -> dict:
+        return {"status": "accepted"}
+
+
+@dataclass(frozen=True)
+class WriteAllocations:
+    allocations: Allocations
+    response: ListedAllocations | Accepted | Deleted
+
+
+@dataclass(frozen=True)
+class ListedUnits:
+    units: Units
+
+    def to_json(self) -> list[dict]:
+        return [unit.to_json() for unit in self.units]
+
+
+@dataclass(frozen=True)
+class CreatedUnit:
+    unit: Unit
+
+    def to_json(self) -> dict:
+        return self.unit.creation_fields()
+
+
+@dataclass(frozen=True)
+class WriteUnits:
+    units: Units
+    response: Unit | CreatedUnit
+
+
+@dataclass(frozen=True)
+class ListedCapabilities:
+    capabilities: frozenset[str]
+
+    def to_json(self) -> list[str]:
+        return sorted(self.capabilities)
+
+
+@dataclass(frozen=True)
+class AllocationPlan:
+    blueprint_name: str
+    requirement_set_indices: tuple[int, ...]
+
+    def create(
+        self, existing: Allocations, identifiers: tuple[UUID, ...], created_at: datetime
+    ) -> WriteAllocations | Error:
+        if len(identifiers) != len(self.requirement_set_indices):
+            return Error(ErrorKind.VALIDATION, "Allocation plan requires one UUID per allocation")
+        created = tuple(
+            Allocation(identifier, self.blueprint_name, index, created_at)
+            for identifier, index in zip(identifiers, self.requirement_set_indices)
+        )
+        return WriteAllocations(existing + created, ListedAllocations(created))
+
+
+Response = (
+    Blueprint | Listed | Deleted | Allocation | ListedAllocations | Accepted
+    | Unit | CreatedUnit | ListedUnits | ListedCapabilities
+)
+Outcome = Response | Write | WriteAllocations | WriteUnits | AllocationPlan | Error
+
+
+class Command(Protocol):
+    def execute(self, state: State) -> Outcome: ...
+
+
+def unit_not_found(identifier: str | UUID) -> Error:
+    return Error(ErrorKind.NOT_FOUND, f"Unit not found: '{identifier}'")
+
+
+def find_unit(units: Units, identifier: str | UUID) -> Unit | Error:
+    key = str(identifier)
+    return next(
+        (unit for unit in units if str(unit.uuid) == key),
+        unit_not_found(identifier),
+    )
+
+
+def resolve_parent(units: Units, parent: TopLevel | ChildOf[str]) -> TopLevel | ChildOf[UUID] | Error:
+    if isinstance(parent, TopLevel):
+        return parent
+    unit = find_unit(units, parent.identifier)
+    return unit if isinstance(unit, Error) else ChildOf(unit.uuid)
+
+
+@dataclass(frozen=True)
+class CreateUnit:
+    draft: UnitDraft
+    identifier: UUID
+    created_at: datetime
+
+    def execute(self, state: State) -> WriteUnits | Error:
+        parent = resolve_parent(state.units, self.draft.parent)
+        if isinstance(parent, Error):
+            return parent
+        unit = Unit(self.identifier, self.created_at, self.draft.details, parent)
+        return WriteUnits((*state.units, unit), CreatedUnit(unit))
+
+
+@dataclass(frozen=True)
+class GetUnit:
+    identifier: str
+
+    def execute(self, state: State) -> Unit | Error:
+        return find_unit(state.units, self.identifier)
+
+
+@dataclass(frozen=True)
+class SetUnitStatus:
+    identifier: UUID
+    status: UnitStatus
+
+    def execute(self, state: State) -> WriteUnits | Error:
+        unit = find_unit(state.units, self.identifier)
+        if isinstance(unit, Error):
+            return unit
+        if unit.status is self.status:
+            return Error(
+                ErrorKind.INVALID_TRANSITION,
+                f"Unit '{unit.uuid}' is already {self.status.value}",
+            )
+        updated = replace(unit, status=self.status)
+        return WriteUnits(tuple(updated if item.uuid == unit.uuid else item for item in state.units), updated)
+
+
+@dataclass(frozen=True)
+class ListCapabilities:
+    def execute(self, state: State) -> ListedCapabilities:
+        return ListedCapabilities(frozenset(
+            capability
+            for unit in state.units
+            if unit.status is UnitStatus.ACTIVE
+            for capability in unit.details.capabilities
+        ))
+
+
+@dataclass(frozen=True)
+class UnitFilter:
+    field: str
+    expected: str
+
+    def matches(self, fields: dict[str, str | int | None]) -> bool:
+        if self.field not in fields:
+            return False
+        value = fields[self.field]
+        return self.expected == ("null" if value is None else str(value))
+
+
+@dataclass(frozen=True)
+class ListUnits:
+    filters: tuple[UnitFilter, ...]
+
+    def matches(self, unit: Unit) -> bool:
+        fields = unit.scalar_fields()
+        return all(unit_filter.matches(fields) for unit_filter in self.filters)
+
+    def execute(self, state: State) -> ListedUnits:
+        return ListedUnits(tuple(sorted(
+            filter(self.matches, state.units),
+            key=lambda unit: (unit.details.host, unit.details.category, unit.created_at, unit.uuid),
+        )))
+
+
+@dataclass(frozen=True)
+class Create:
+    blueprint: Blueprint
+
+    def execute(self, state: State) -> Outcome:
+        name = self.blueprint.draft.name
+        if any(item.draft.name == name for item in state.blueprints):
+            return Error(ErrorKind.CONFLICT, f"Blueprint name already exists: '{name}'")
+        return Write((*state.blueprints, self.blueprint), self.blueprint)
+
+
+@dataclass(frozen=True)
+class ListBlueprints:
+    def execute(self, state: State) -> Outcome:
+        return Listed(tuple(sorted(
+            state.blueprints, key=lambda item: (item.created_at, item.draft.name, item.uuid)
+        )))
+
+
+def find_blueprint(blueprints: Blueprints, identifier: str) -> Blueprint | Error:
+    return next(
+        (item for item in blueprints if str(item.uuid) == identifier),
+        Error(ErrorKind.NOT_FOUND, f"Blueprint not found: '{identifier}'"),
+    )
+
+
+@dataclass(frozen=True)
+class Get:
+    identifier: str
+
+    def execute(self, state: State) -> Outcome:
+        return find_blueprint(state.blueprints, self.identifier)
+
+
+@dataclass(frozen=True)
+class DeleteByIdentifier:
+    identifier: str
+
+    def execute(self, state: State) -> Outcome:
+        match = find_blueprint(state.blueprints, self.identifier)
+        if isinstance(match, Error):
+            return match
+        return Write(tuple(item for item in state.blueprints if item.uuid != match.uuid), Deleted(1))
+
+
+@dataclass(frozen=True)
+class DeleteByNames:
+    names: tuple[str, ...]
+
+    def execute(self, state: State) -> Outcome:
+        existing = frozenset(item.draft.name for item in state.blueprints)
+        unresolved = tuple(name for name in self.names if name not in existing)
+        if unresolved:
+            return Error(
+                ErrorKind.NOT_FOUND,
+                "Blueprint names not found: " + json.dumps(unresolved, ensure_ascii=False),
+            )
+        requested = frozenset(self.names)
+        remaining = tuple(item for item in state.blueprints if item.draft.name not in requested)
+        return Write(remaining, Deleted(len(state.blueprints) - len(remaining)))
+
+
+def allocation_count(requirement: Requirement) -> int:
+    if isinstance(requirement, ConstrainedRequirement) and "category=TYPE_A" in requirement.capabilities:
+        return 2
+    return 1
+
+
+@dataclass(frozen=True)
+class CreateAllocations:
+    blueprint_name: str
+
+    def execute(self, state: State) -> Outcome:
+        blueprint = next((item for item in state.blueprints if item.draft.name == self.blueprint_name), None)
+        if blueprint is None:
+            return Error(ErrorKind.NOT_FOUND, f"Blueprint not found: '{self.blueprint_name}'")
+        indices = tuple(
+            index
+            for index, requirement in enumerate(blueprint.draft.requirement_sets)
+            for _ in range(allocation_count(requirement))
+        )
+        return AllocationPlan(self.blueprint_name, indices)
+
+
+@dataclass(frozen=True)
+class ListAllocations:
+    filters: tuple[Callable[[Allocation], bool], ...]
+
+    def execute(self, state: State) -> Outcome:
+        matches = (item for item in state.allocations if all(match(item) for match in self.filters))
+        return ListedAllocations(tuple(sorted(matches, key=lambda item: (item.created_at, item.uuid))))
+
+
+@dataclass(frozen=True)
+class GetAllocation:
+    identifier: str
+
+    def execute(self, state: State) -> Outcome:
+        return next(
+            (item for item in state.allocations if str(item.uuid) == self.identifier),
+            Error(ErrorKind.NOT_FOUND, f"Allocation not found: '{self.identifier}'"),
+        )
+
+
+class Operation(str, Enum):
+    ADD = "add"
+    REMOVE = "remove"
+
+
+@dataclass(frozen=True)
+class BindingChange:
+    identifier: UUID
+    operation: Operation
+
+
+def allocation_not_found(identifier: str | UUID) -> Error:
+    return Error(ErrorKind.NOT_FOUND, f"Allocation not found: '{identifier}'")
+
+
+def find_missing_allocation(allocations: Allocations, identifiers: Iterable[UUID]) -> Error | None:
+    existing = frozenset(item.uuid for item in allocations)
+    return next((allocation_not_found(identifier) for identifier in identifiers if identifier not in existing), None)
+
+
+@dataclass(frozen=True)
+class BindAllocations:
+    assignment: Bound
+    changes: tuple[BindingChange, ...]
+
+    def execute(self, state: State) -> Outcome:
+        missing = find_missing_allocation(state.allocations, (change.identifier for change in self.changes))
+        if missing is not None:
+            return missing
+        if any(change.operation is Operation.ADD for change in self.changes) and any(
+            item.binding == self.assignment for item in state.allocations
+        ):
+            return Error(
+                ErrorKind.DUPLICATE_ASSIGNMENT,
+                f"Assignment already has bound allocations: '{self.assignment.assignment_id}'",
+            )
+        bindings = {Operation.ADD: self.assignment, Operation.REMOVE: Unbound()}
+        updates = {change.identifier: bindings[change.operation] for change in self.changes}
+        allocations = tuple(
+            replace(item, binding=updates[item.uuid]) if item.uuid in updates else item
+            for item in state.allocations
+        )
+        return WriteAllocations(allocations, Accepted())
+
+
+def delete_allocations(allocations: Allocations, matches: Callable[[Allocation], bool]) -> WriteAllocations:
+    remaining = tuple(item for item in allocations if not matches(item))
+    return WriteAllocations(remaining, Deleted(len(allocations) - len(remaining)))
+
+
+@dataclass(frozen=True)
+class DeleteAllocationsByAssignment:
+    assignment: Bound
+
+    def execute(self, state: State) -> Outcome:
+        return delete_allocations(state.allocations, lambda item: item.binding == self.assignment)
+
+
+@dataclass(frozen=True)
+class DeleteAllocationsByIDs:
+    identifiers: tuple[UUID, ...]
+
+    def execute(self, state: State) -> Outcome:
+        missing = find_missing_allocation(state.allocations, self.identifiers)
+        if missing is not None:
+            return missing
+        requested = frozenset(self.identifiers)
+        return delete_allocations(state.allocations, lambda item: item.uuid in requested)
+
+
+def parse_assignment(value: object) -> Bound | Error:
+    if isinstance(value, str):
+        try:
+            return Bound(UUID(value))
+        except ValueError:
+            pass
+    return Error(ErrorKind.VALIDATION, "assignment_id must be present and a UUID")
+
+
+def parse_allocation_ids(values: Iterable[str]) -> tuple[UUID, ...] | Error:
+    def parse(value: str) -> UUID | Error:
+        try:
+            return UUID(value)
+        except ValueError:
+            return allocation_not_found(value)
+
+    identifiers = tuple(map(parse, values))
+    error = next((item for item in identifiers if isinstance(item, Error)), None)
+    if error is not None:
+        return error
+    return tuple(item for item in identifiers if isinstance(item, UUID))
+
+
+def parse_bind_allocations(value: object) -> BindAllocations | Error:
+    if not isinstance(value, dict):
+        return Error(ErrorKind.VALIDATION, "Bind input must be a JSON object")
+    assignment = parse_assignment(value.get("assignment_id"))
+    if isinstance(assignment, Error):
+        return assignment
+    allocations = value.get("allocations")
+    if not isinstance(allocations, dict) or not allocations:
+        return Error(ErrorKind.VALIDATION, "allocations must be present and a non-empty object")
+    try:
+        operations = tuple(map(Operation, allocations.values()))
+    except ValueError:
+        return Error(ErrorKind.INVALID_OPERATION, "Allocation operations must be 'add' or 'remove'")
+    identifiers = parse_allocation_ids(allocations)
+    if isinstance(identifiers, Error):
+        return identifiers
+    changes = tuple(BindingChange(identifier, operation) for identifier, operation in zip(identifiers, operations))
+    return BindAllocations(assignment, changes)
+
+
+def parse_create_allocations(value: object) -> CreateAllocations | Error:
+    if not isinstance(value, dict):
+        return Error(ErrorKind.VALIDATION, "Allocation input must be a JSON object")
+    name = value.get("blueprint_name")
+    if not isinstance(name, str) or not name:
+        return Error(ErrorKind.VALIDATION, "blueprint_name must be present and a non-empty string")
+    return CreateAllocations(name)
+
+
+def parse_unit_text(value: object, field: str) -> str | Violations:
+    if isinstance(value, str) and value:
+        return value
+    return Violations((f"{field} must be a non-empty string",))
+
+
+def parse_unit_capacity(value: object) -> int | Violations:
+    if type(value) is int and value >= 0:
+        return value
+    return Violations(("capacity must be a non-negative integer",))
+
+
+def parse_unit_details(fields: dict) -> UnitDetails | Violations:
+    parsed = (
+        parse_unit_text(fields.get("category"), "category"),
+        parse_unit_text(fields.get("manufacturer"), "manufacturer"),
+        parse_unit_text(fields.get("host"), "host"),
+        parse_unit_capacity(fields.get("capacity")),
+        parse_capabilities(fields.get("capabilities", []), "capabilities"),
+    )
+    match parsed:
+        case (str() as category, str() as manufacturer, str() as host, int() as capacity, tuple() as capabilities):
+            return UnitDetails(category, manufacturer, host, capacity, frozenset(capabilities))
+        case _:
+            return Violations(tuple(
+                detail for item in parsed if isinstance(item, Violations) for detail in item.details
+            ))
+
+
+def parse_unit_draft(value: object) -> UnitDraft | Error:
+    if not isinstance(value, dict):
+        return Error(ErrorKind.VALIDATION, "Unit input must be a JSON object")
+    details = parse_unit_details(value)
+    parent = parse_unit_text(value["parent_uuid"], "parent_uuid") if "parent_uuid" in value else TopLevel()
+    forbidden = tuple(
+        f"{field} is system-assigned"
+        for field in ("uuid", "status", "module_uuids", "created_at")
+        if field in value
+    )
+    errors = tuple(
+        detail for item in (details, parent) if isinstance(item, Violations) for detail in item.details
+    ) + forbidden
+    if isinstance(details, Violations) or isinstance(parent, Violations) or forbidden:
+        return Error(ErrorKind.VALIDATION, "; ".join(errors))
+    return UnitDraft(details, ChildOf(parent) if isinstance(parent, str) else parent)
+
+
+def parse_unit_filter(expression: str) -> UnitFilter | Error:
+    field, separator, expected = expression.partition("=")
+    if not separator:
+        return Error(ErrorKind.VALIDATION, f"Invalid filter {expression!r}. Expected key=value")
+    return UnitFilter(field, expected)
+
+
+def parse_unit_filters(expressions: tuple[str, ...]) -> tuple[UnitFilter, ...] | Error:
+    parsed = tuple(map(parse_unit_filter, expressions))
+    errors = tuple(item.detail for item in parsed if isinstance(item, Error))
+    if errors:
+        return Error(ErrorKind.VALIDATION, "; ".join(errors))
+    return tuple(item for item in parsed if isinstance(item, UnitFilter))
+
+
+def reject_json_constant(value: str) -> None:
+    raise ValueError(f"Invalid JSON constant {value}")
+
+
+Parsed = TypeVar("Parsed")
+
+
+def parse_payload(payload: str, parse: Callable[[object], Parsed | Error]) -> Parsed | Error:
+    try:
+        value = json.loads(payload, parse_constant=reject_json_constant)
+    except (ValueError, RecursionError) as exc:
+        return Error(ErrorKind.VALIDATION, f"Invalid JSON: {exc}")
+    return parse(value)
+
+
+def read_create(_args: argparse.Namespace) -> Command | Error:
+    draft = parse_payload(sys.stdin.read(), parse_draft)
+    if isinstance(draft, Error):
+        return draft
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    return Create(Blueprint(uuid4(), now, draft))
+
+
+def read_delete(args: argparse.Namespace) -> Command:
+    if args.names is not None:
+        return DeleteByNames(tuple(args.names.split(",")))
+    return DeleteByIdentifier(args.identifier)
+
+
+def read_create_allocations(_args: argparse.Namespace) -> Command | Error:
+    return parse_payload(sys.stdin.read(), parse_create_allocations)
+
+
+def read_list_allocations(args: argparse.Namespace) -> Command:
+    assignment = None if args.assignment is None else parse_assignment(args.assignment)
+    if isinstance(assignment, Error):
+        return ListAllocations((lambda _: False,))
+    try:
+        status = None if args.status is None else BindingStatus(args.status)
+    except ValueError:
+        return ListAllocations((lambda _: False,))
+    by_assignment = () if assignment is None else (lambda item: item.binding == assignment,)
+    by_status = () if status is None else (lambda item: item.binding.status is status,)
+    return ListAllocations(by_assignment + by_status)
+
+
+def read_bind_allocations(_args: argparse.Namespace) -> Command | Error:
+    return parse_payload(sys.stdin.read(), parse_bind_allocations)
+
+
+def read_delete_allocations(args: argparse.Namespace) -> Command | Error:
+    if args.assignment is not None:
+        assignment = parse_assignment(args.assignment)
+        return assignment if isinstance(assignment, Error) else DeleteAllocationsByAssignment(assignment)
+    identifiers = parse_allocation_ids(args.ids.split(","))
+    return identifiers if isinstance(identifiers, Error) else DeleteAllocationsByIDs(identifiers)
+
+
+def read_create_unit(_args: argparse.Namespace) -> Command | Error:
+    draft = parse_payload(sys.stdin.read(), parse_unit_draft)
+    if isinstance(draft, Error):
+        return draft
+    return CreateUnit(draft, uuid4(), datetime.now(timezone.utc).replace(microsecond=0))
+
+
+def read_list_units(args: argparse.Namespace) -> Command | Error:
+    generic = parse_unit_filters(tuple(args.filter or ()))
+    if isinstance(generic, Error):
+        return generic
+    named = tuple(
+        UnitFilter(field, value)
+        for field in ("category", "manufacturer", "host")
+        for value in getattr(args, field) or ()
+    )
+    return ListUnits(named + generic)
+
+
+def parse_unit_transition(identifier: str, status: UnitStatus) -> SetUnitStatus | Error:
+    try:
+        return SetUnitStatus(UUID(identifier), status)
+    except ValueError:
+        return unit_not_found(identifier)
+
+
+def add_unit_arguments(resources: argparse._SubParsersAction) -> None:
+    unit = resources.add_parser("unit", allow_abbrev=False, add_help=False)
+    commands = unit.add_subparsers(required=True)
+    create = commands.add_parser("create", allow_abbrev=False, add_help=False)
+    create.set_defaults(read_command=read_create_unit)
+    listing = commands.add_parser("list", allow_abbrev=False, add_help=False)
+    for flag in ("--category", "--manufacturer", "--host", "--filter"):
+        listing.add_argument(flag, action="append")
+    listing.set_defaults(read_command=read_list_units)
+    get = commands.add_parser("get", allow_abbrev=False, add_help=False)
+    get.add_argument("identifier")
+    get.set_defaults(read_command=lambda args: GetUnit(args.identifier))
+    for name, status in (("activate", UnitStatus.ACTIVE), ("deactivate", UnitStatus.INACTIVE)):
+        transition = commands.add_parser(name, allow_abbrev=False, add_help=False)
+        transition.add_argument("identifier")
+        transition.add_argument("--data-dir", type=Path, default=argparse.SUPPRESS)
+        transition.set_defaults(read_command=lambda args, target=status: parse_unit_transition(args.identifier, target))
+    for command in (create, listing, get):
+        command.add_argument("--data-dir", type=Path, default=argparse.SUPPRESS)
+
+
+def add_ledger_arguments(resources: argparse._SubParsersAction) -> None:
+    ledger = resources.add_parser("ledger", allow_abbrev=False, add_help=False)
+    commands = ledger.add_subparsers(required=True)
+    capabilities = commands.add_parser("capabilities", allow_abbrev=False, add_help=False)
+    capabilities.add_argument("--data-dir", type=Path, default=argparse.SUPPRESS)
+    capabilities.set_defaults(read_command=lambda _: ListCapabilities())
+
+
+class InvocationError(Exception):
+    pass
+
+
+class ArgumentParser(argparse.ArgumentParser):
+    def error(self, message: str) -> None:
+        raise InvocationError(message)
+
+
+def parse_arguments(argv: list[str]) -> argparse.Namespace:
+    parser = ArgumentParser(allow_abbrev=False, add_help=False)
+    parser.add_argument("--data-dir", type=Path)
+    resources = parser.add_subparsers(required=True)
+    blueprint = resources.add_parser("blueprint", allow_abbrev=False, add_help=False)
+    commands = blueprint.add_subparsers(required=True)
+    create = commands.add_parser("create", allow_abbrev=False, add_help=False)
+    create.set_defaults(read_command=read_create)
+    listing = commands.add_parser("list", allow_abbrev=False, add_help=False)
+    listing.set_defaults(read_command=lambda _: ListBlueprints())
+    get = commands.add_parser("get", allow_abbrev=False, add_help=False)
+    get.add_argument("identifier")
+    get.set_defaults(read_command=lambda args: Get(args.identifier))
+    delete = commands.add_parser("delete", allow_abbrev=False, add_help=False)
+    target = delete.add_mutually_exclusive_group(required=True)
+    target.add_argument("identifier", nargs="?")
+    target.add_argument("--names")
+    delete.set_defaults(read_command=read_delete)
+
+    allocation = resources.add_parser("allocation", allow_abbrev=False, add_help=False)
+    allocation_commands = allocation.add_subparsers(required=True)
+    allocation_create = allocation_commands.add_parser("create", allow_abbrev=False, add_help=False)
+    allocation_create.set_defaults(read_command=read_create_allocations)
+    allocation_list = allocation_commands.add_parser("list", allow_abbrev=False, add_help=False)
+    allocation_list.add_argument("--assignment")
+    allocation_list.add_argument("--status")
+    allocation_list.set_defaults(read_command=read_list_allocations)
+    allocation_get = allocation_commands.add_parser("get", allow_abbrev=False, add_help=False)
+    allocation_get.add_argument("identifier")
+    allocation_get.set_defaults(read_command=lambda args: GetAllocation(args.identifier))
+    allocation_bind = allocation_commands.add_parser("bind", allow_abbrev=False, add_help=False)
+    allocation_bind.add_argument("--data-dir", type=Path, default=argparse.SUPPRESS)
+    allocation_bind.set_defaults(read_command=read_bind_allocations)
+    allocation_delete = allocation_commands.add_parser("delete", allow_abbrev=False, add_help=False)
+    allocation_delete.add_argument("--data-dir", type=Path, default=argparse.SUPPRESS)
+    allocation_target = allocation_delete.add_mutually_exclusive_group(required=True)
+    allocation_target.add_argument("--assignment")
+    allocation_target.add_argument("--ids")
+    allocation_delete.set_defaults(read_command=read_delete_allocations)
+    add_unit_arguments(resources)
+    add_ledger_arguments(resources)
+    args = parser.parse_args(argv)
+    if args.data_dir is None:
+        parser.error("the following arguments are required: --data-dir")
+    return args
+
+
+def decode_blueprints(payload: str) -> Blueprints | Error:
+    def decode_blueprint(item: dict) -> Blueprint | Error:
+        draft = parse_draft(item)
+        if isinstance(draft, Error):
+            return draft
+        created_at = datetime.strptime(item["created_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        return Blueprint(UUID(item["uuid"]), created_at, draft)
+
+    try:
+        value = json.loads(payload, parse_constant=reject_json_constant)
+        if not isinstance(value, list):
+            return Error(ErrorKind.VALIDATION, "Stored blueprints must be an array")
+        entries = tuple(decode_blueprint(item) for item in value)
+    except (KeyError, TypeError, ValueError, RecursionError) as exc:
+        return Error(ErrorKind.VALIDATION, f"Invalid stored blueprint data: {exc}")
+    error = next((entry for entry in entries if isinstance(entry, Error)), None)
+    if error is not None:
+        return error
+    return tuple(entry for entry in entries if isinstance(entry, Blueprint))
+
+
+def parse_allocation(value: object) -> Allocation | Error:
+    if not isinstance(value, dict):
+        return Error(ErrorKind.VALIDATION, "Stored allocation must be an object")
+    identifier = value.get("uuid")
+    name = value.get("blueprint_name")
+    index = value.get("requirement_set_index")
+    created_at = value.get("created_at")
+    if (
+        not isinstance(identifier, str)
+        or not isinstance(name, str) or not name
+        or type(index) is not int or index < 0
+        or not isinstance(created_at, str)
+        or "assignment_id" not in value
+    ):
+        return Error(ErrorKind.VALIDATION, "Invalid stored allocation fields")
+    status, assignment_id = value.get("binding_status"), value["assignment_id"]
+    if status == BindingStatus.UNBOUND.value and assignment_id is None:
+        binding = Unbound()
+    elif status == BindingStatus.BOUND.value:
+        binding = parse_assignment(assignment_id)
+        if isinstance(binding, Error):
+            return binding
+    else:
+        return Error(ErrorKind.VALIDATION, "Invalid stored allocation binding")
+    try:
+        timestamp = datetime.strptime(created_at, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        return Allocation(UUID(identifier), name, index, timestamp, binding)
+    except ValueError as exc:
+        return Error(ErrorKind.VALIDATION, f"Invalid stored allocation data: {exc}")
+
+
+def parse_allocations(value: object) -> Allocations | Error:
+    if not isinstance(value, list):
+        return Error(ErrorKind.VALIDATION, "Stored allocations must be an array")
+    entries = tuple(map(parse_allocation, value))
+    error = next((item for item in entries if isinstance(item, Error)), None)
+    if error is not None:
+        return error
+    return tuple(item for item in entries if isinstance(item, Allocation))
+
+
+def parse_stored_unit(value: object) -> Unit | Error:
+    if not isinstance(value, dict):
+        return Error(ErrorKind.VALIDATION, "Stored unit must be an object")
+    details = parse_unit_details(value)
+    if isinstance(details, Violations):
+        return Error(ErrorKind.VALIDATION, "; ".join(details.details))
+    identifier, created_at = value.get("uuid"), value.get("created_at")
+    parent, modules = value.get("parent_uuid"), value.get("module_uuids")
+    if (
+        not isinstance(identifier, str)
+        or not isinstance(created_at, str)
+        or "parent_uuid" not in value
+        or (parent is not None and not isinstance(parent, str))
+        or not isinstance(modules, list)
+        or not all(isinstance(module, str) for module in modules)
+    ):
+        return Error(ErrorKind.VALIDATION, "Invalid stored unit fields")
+    try:
+        timestamp = datetime.strptime(created_at, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        return Unit(
+            UUID(identifier), timestamp, details,
+            TopLevel() if parent is None else ChildOf(UUID(parent)),
+            tuple(map(UUID, modules)),
+            UnitStatus(value.get("status")),
+        )
+    except ValueError as exc:
+        return Error(ErrorKind.VALIDATION, f"Invalid stored unit data: {exc}")
+
+
+def parse_units(value: object) -> Units | Error:
+    if not isinstance(value, list):
+        return Error(ErrorKind.VALIDATION, "Stored units must be an array")
+    entries = tuple(map(parse_stored_unit, value))
+    error = next((item for item in entries if isinstance(item, Error)), None)
+    if error is not None:
+        return error
+    return tuple(item for item in entries if isinstance(item, Unit))
+
+
+def store_payload(connection: sqlite3.Connection, key: int, payload: list[dict]) -> None:
+    connection.execute("INSERT OR REPLACE INTO state (id, payload) VALUES (?, ?)", (key, json.dumps(payload)))
+
+
+def run_command(directory: Path, command: Command) -> Response | Error:
+    directory.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(directory / "forge.sqlite3", timeout=30)) as connection, connection:
+        connection.execute("BEGIN IMMEDIATE")
+        connection.execute("CREATE TABLE IF NOT EXISTS state (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)")
+        blueprint_row = connection.execute("SELECT payload FROM state WHERE id = 1").fetchone()
+        blueprints = decode_blueprints(blueprint_row[0]) if blueprint_row is not None else ()
+        if isinstance(blueprints, Error):
+            return blueprints
+        allocation_row = connection.execute("SELECT payload FROM state WHERE id = 2").fetchone()
+        allocations = parse_payload(allocation_row[0], parse_allocations) if allocation_row is not None else ()
+        if isinstance(allocations, Error):
+            return allocations
+        unit_row = connection.execute("SELECT payload FROM state WHERE id = 3").fetchone()
+        units = parse_payload(unit_row[0], parse_units) if unit_row is not None else ()
+        if isinstance(units, Error):
+            return units
+        outcome = command.execute(State(blueprints, allocations, units))
+        if isinstance(outcome, Write):
+            store_payload(connection, 1, Listed(outcome.blueprints).to_json())
+            return outcome.response
+        if isinstance(outcome, AllocationPlan):
+            identifiers = tuple(uuid4() for _ in outcome.requirement_set_indices)
+            now = datetime.now(timezone.utc).replace(microsecond=0)
+            outcome = outcome.create(allocations, identifiers, now)
+        if isinstance(outcome, WriteAllocations):
+            if outcome.allocations != allocations:
+                store_payload(connection, 2, ListedAllocations(outcome.allocations).to_json())
+            return outcome.response
+        if isinstance(outcome, WriteUnits):
+            store_payload(connection, 3, ListedUnits(outcome.units).to_json())
+            return outcome.response
+        return outcome
+
+
+def main(argv: list[str]) -> int:
+    if hasattr(sys, "set_int_max_str_digits"):
+        sys.set_int_max_str_digits(0)
+    try:
+        args = parse_arguments(argv)
+        command = args.read_command(args)
+        result = command if isinstance(command, Error) else run_command(args.data_dir, command)
+    except (InvocationError, OSError, sqlite3.Error, UnicodeError) as exc:
+        result = Error(ErrorKind.VALIDATION, str(exc))
+    if isinstance(result, Error):
+        print(json.dumps({"error": result.kind.value, "detail": result.detail}))
+        return 1
+    print(json.dumps(result.to_json()))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

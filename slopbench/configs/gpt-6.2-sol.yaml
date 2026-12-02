@@ -1,0 +1,15 @@
+# Added for this study. Pricing is copied from the runner's gpt-6.1-sol entry
+# and has NOT been verified for gpt-6.2-sol; treat reported costs as estimates.
+internal_name: gpt-6.2-sol
+provider: openai
+pricing:
+  input: 4.00
+  output: 15.00
+  cache_read: 0.20
+  cache_write: 5.00
+  prompt_tiers:
+    - max_input_tokens: 272000
+      input: 2.00
+      output: 10.00
+      cache_read: 0.10
+      cache_write: 2.50

@@ -1,0 +1,10 @@
+type: codex
+binary: codex
+version: 0.160.1
+timeout: 7200
+extra_args: []
+env: {}
+cost_limits:
+  cost_limit: 0
+  step_limit: 0
+  net_cost_limit: 0

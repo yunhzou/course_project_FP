@@ -1,3 +1,11 @@
 .DS_Store
 __pycache__/
 *.pyc
+~$*
+# third-party clones and raw run output (agent logs, containers' virtualenvs)
+slopbench/slop-code-bench/
+slopbench/scb-problems/
+slopbench/outputs/
+slopbench/logs/
+slopbench/tmp/
+*.err

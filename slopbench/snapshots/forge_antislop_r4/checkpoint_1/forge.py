@@ -1,0 +1,71 @@
+"""Manage hardware requirement blueprints from the command line."""
+
+import argparse
+import json
+import sqlite3
+import sys
+from pathlib import Path
+from typing import NoReturn
+
+from forge_errors import ForgeError
+from forge_store import BlueprintStore
+from forge_validation import read_blueprint
+
+
+class JSONArgumentParser(argparse.ArgumentParser):
+    def error(self, message: str) -> NoReturn:
+        raise ForgeError("validation_error", message)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = JSONArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--data-dir", required=True, type=Path, help="directory for Forge state")
+    resources = parser.add_subparsers(dest="resource", required=True)
+    blueprint = resources.add_parser("blueprint", help="manage blueprints")
+    commands = blueprint.add_subparsers(dest="command", required=True)
+    commands.add_parser("create", help="create a blueprint from JSON on stdin")
+    commands.add_parser("list", help="list all blueprints")
+    commands.add_parser("get", help="get a blueprint by UUID").add_argument("uuid")
+
+    delete = commands.add_parser("delete", help="delete blueprints", allow_abbrev=False)
+    targets = delete.add_mutually_exclusive_group(required=True)
+    targets.add_argument("uuid", nargs="?", help="UUID of the blueprint to delete")
+    targets.add_argument("--names", help="comma-separated blueprint names")
+    return parser
+
+
+def run_command(args: argparse.Namespace) -> dict | list:
+    store = BlueprintStore(args.data_dir)
+    match args.command:
+        case "create":
+            name, requirements = read_blueprint()
+            return store.create(name, requirements)
+        case "list":
+            return store.list_blueprints()
+        case "get":
+            return store.get(args.uuid)
+        case "delete":
+            if args.names is not None:
+                return {"deleted": store.delete_names(args.names.split(","))}
+            return {"deleted": store.delete(args.uuid)}
+        case _:
+            raise ForgeError("validation_error", f"Unknown command: {args.command}")
+
+
+def main() -> int:
+    # Blueprint counts are positive integers with no specified upper bound.
+    sys.set_int_max_str_digits(0)
+    try:
+        result = run_command(build_parser().parse_args())
+    except ForgeError as exc:
+        print(json.dumps({"error": exc.category, "detail": exc.detail}))
+        return 1
+    except (OSError, sqlite3.Error) as exc:
+        print(json.dumps({"error": "validation_error", "detail": f"Storage or input error: {exc}"}))
+        return 1
+    print(json.dumps(result))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

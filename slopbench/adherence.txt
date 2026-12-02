@@ -1,0 +1,12 @@
+
+== file_backup (final checkpoint, group means)
+group      n funcs  io%  mut%  dataclasses frozen enums result_types raises  hof lambdas
+baseline   5    20   68     3         1.0    0.0   0.0          0.0   12.8  0.2     1.0
+antislop   5    27   53     4         4.2    4.2   0.0          0.0   12.8  3.2     1.2
+fp         5    44   36     0        39.4   39.4   2.8          1.2    2.6  0.0     1.4
+
+== forge (final checkpoint, group means)
+group      n funcs  io%  mut%  dataclasses frozen enums result_types raises  hof lambdas
+baseline   5    62   13     1         0.0    0.0   0.0          0.0   53.0  0.0     2.4
+antislop   5    76   16     0         0.6    0.6   0.4          0.0   54.0  0.0     0.8
+fp         5   144   12     0        81.4   81.4  10.8          1.2    1.6 10.0    15.2

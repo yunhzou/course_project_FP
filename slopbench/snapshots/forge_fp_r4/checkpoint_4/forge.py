@@ -1,0 +1,1080 @@
+"""Manage hardware blueprints, allocations, and units in a local data directory."""
+
+import argparse
+import fcntl
+import json
+import os
+import sys
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, replace
+from datetime import datetime, timezone
+from enum import Enum
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+from typing import TypeVar
+from uuid import UUID, uuid4
+
+
+@dataclass(frozen=True)
+class Requirement:
+    resource_type: str
+    resource_count: int
+
+
+@dataclass(frozen=True)
+class ConstrainedRequirement(Requirement):
+    capabilities: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Definition:
+    name: str
+    requirement_sets: tuple[Requirement, ...]
+
+
+@dataclass(frozen=True)
+class Blueprint:
+    uuid: UUID
+    definition: Definition
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class AllocationRequest:
+    blueprint_name: str
+
+
+@dataclass(frozen=True)
+class RequirementSetReference:
+    blueprint_name: str
+    requirement_set_index: int
+
+
+@dataclass(frozen=True)
+class Unassigned:
+    pass
+
+
+@dataclass(frozen=True)
+class Assigned:
+    identifier: str
+
+
+@dataclass(frozen=True)
+class Allocation:
+    uuid: UUID
+    source: RequirementSetReference
+    binding_status: str
+    assignment: Unassigned | Assigned
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class UnitDetails:
+    category: str
+    manufacturer: str
+    host: str
+    capacity: int
+
+
+@dataclass(frozen=True)
+class UnitReference:
+    identifier: str
+
+
+@dataclass(frozen=True)
+class TopLevel:
+    pass
+
+
+@dataclass(frozen=True)
+class UnitRequest:
+    details: UnitDetails
+    parent: TopLevel | UnitReference
+
+
+@dataclass(frozen=True)
+class Unit:
+    uuid: UUID
+    details: UnitDetails
+    status: str
+    parent: TopLevel | UnitReference
+    module_uuids: tuple[UUID, ...]
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class Invalid:
+    violations: tuple[str, ...]
+
+
+def parse_requirement(raw: object, index: int) -> Requirement | Invalid:
+    path = f"requirement_sets[{index}]"
+    if not isinstance(raw, dict):
+        return Invalid((f"{path} must be an object",))
+
+    resource_type = raw.get("resource_type")
+    count = raw.get("resource_count")
+    capabilities = raw.get("capabilities", [])
+    type_valid = isinstance(resource_type, str)
+    count_valid = type(count) is int and count >= 1
+    capabilities_valid = isinstance(capabilities, list) and all(
+        isinstance(capability, str) for capability in capabilities
+    )
+    supported = {"resource_type", "resource_count", "capabilities"}
+    violations = (
+        (() if type_valid else (f"{path}.resource_type must be a string",))
+        + (() if count_valid else (f"{path}.resource_count must be a positive integer",))
+        + (() if capabilities_valid else (f"{path}.capabilities must be an array of strings",))
+        + tuple(f"{path} contains unsupported key {key!r}" for key in sorted(raw.keys() - supported))
+    )
+    if violations:
+        return Invalid(violations)
+    if "capabilities" in raw:
+        return ConstrainedRequirement(resource_type, count, tuple(capabilities))
+    return Requirement(resource_type, count)
+
+
+def parse_definition(raw: object) -> Definition | Invalid:
+    if not isinstance(raw, dict):
+        return Invalid(("The blueprint must be a JSON object",))
+
+    name = raw.get("name")
+    requirements = raw.get("requirement_sets")
+    name_errors = () if isinstance(name, str) and name else (
+        "name must be a non-empty string",
+    )
+    if not isinstance(requirements, list) or not requirements:
+        return Invalid(name_errors + ("requirement_sets must be a non-empty array",))
+
+    parsed = tuple(parse_requirement(item, index) for index, item in enumerate(requirements))
+    violations = name_errors + tuple(
+        violation
+        for item in parsed
+        if isinstance(item, Invalid)
+        for violation in item.violations
+    )
+    if violations:
+        return Invalid(violations)
+    return Definition(name, tuple(item for item in parsed if isinstance(item, Requirement)))
+
+
+def parse_allocation_request(raw: object) -> AllocationRequest | Invalid:
+    if not isinstance(raw, dict):
+        return Invalid(("The allocation request must be a JSON object",))
+    name = raw.get("blueprint_name")
+    if not isinstance(name, str) or not name:
+        return Invalid(("blueprint_name must be a non-empty string",))
+    return AllocationRequest(name)
+
+
+def parse_unit_details(raw: dict) -> UnitDetails | Invalid:
+    text_fields = ("category", "manufacturer", "host")
+    invalid_text = tuple(
+        f"{field} must be a non-empty string"
+        for field in text_fields
+        if not isinstance(raw.get(field), str) or not raw[field]
+    )
+    capacity = raw.get("capacity")
+    if type(capacity) is not int or capacity < 0:
+        return Invalid(invalid_text + ("capacity must be a non-negative integer",))
+    if invalid_text:
+        return Invalid(invalid_text)
+    return UnitDetails(raw["category"], raw["manufacturer"], raw["host"], capacity)
+
+
+def parse_parent(raw: object) -> UnitReference | Invalid:
+    if isinstance(raw, str) and raw:
+        return UnitReference(raw)
+    return Invalid(("parent_uuid must be a non-empty string",))
+
+
+def parse_unit_request(raw: object) -> UnitRequest | Invalid:
+    if not isinstance(raw, dict):
+        return Invalid(("The unit must be a JSON object",))
+
+    details = parse_unit_details(raw)
+    parent = parse_parent(raw["parent_uuid"]) if "parent_uuid" in raw else TopLevel()
+    system_violations = tuple(
+        f"{field} is system-assigned"
+        for field in ("uuid", "status", "module_uuids", "created_at")
+        if field in raw
+    )
+    if isinstance(details, Invalid) or isinstance(parent, Invalid) or system_violations:
+        field_violations = tuple(
+            violation
+            for item in (details, parent)
+            if isinstance(item, Invalid)
+            for violation in item.violations
+        )
+        return Invalid(field_violations + system_violations)
+    return UnitRequest(details, parent)
+
+
+def reject_json_constant(constant: str) -> None:
+    raise ValueError(f"{constant} is not JSON")
+
+
+def parse_json(source: str) -> object | Invalid:
+    try:
+        return json.loads(source, parse_constant=reject_json_constant)
+    except (ValueError, RecursionError):
+        return Invalid(("Input must be valid JSON",))
+
+
+def timestamp(value: datetime) -> str:
+    return value.isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def parse_metadata(raw: dict) -> tuple[UUID, datetime] | Invalid:
+    try:
+        identifier = UUID(raw["uuid"])
+        created_at = datetime.fromisoformat(raw["created_at"])
+        if (
+            identifier.version == 4
+            and str(identifier) == raw["uuid"]
+            and created_at.tzinfo == timezone.utc
+            and timestamp(created_at) == raw["created_at"]
+        ):
+            return identifier, created_at
+    except (KeyError, TypeError, ValueError, AttributeError):
+        pass
+    return Invalid(("invalid uuid or created_at",))
+
+
+def parse_stored_blueprint(raw: object) -> Blueprint | Invalid:
+    if not isinstance(raw, dict):
+        return Invalid(("Stored blueprint must be a JSON object",))
+    definition = parse_definition(raw)
+    if isinstance(definition, Invalid):
+        return definition
+
+    metadata = parse_metadata(raw)
+    if isinstance(metadata, Invalid):
+        return Invalid(("Stored blueprint has an invalid uuid or created_at",))
+    identifier, created_at = metadata
+    return Blueprint(identifier, definition, created_at)
+
+
+def parse_stored_allocation(raw: object) -> Allocation | Invalid:
+    if not isinstance(raw, dict):
+        return Invalid(("Stored allocation must be a JSON object",))
+    name = raw.get("blueprint_name")
+    index = raw.get("requirement_set_index")
+    status = raw.get("binding_status")
+    if (
+        not isinstance(name, str)
+        or not name
+        or type(index) is not int
+        or index < 0
+        or not isinstance(status, str)
+        or "assignment_id" not in raw
+    ):
+        return Invalid(("Stored allocation has invalid fields",))
+    assignment_id = raw["assignment_id"]
+    if assignment_id is not None and not isinstance(assignment_id, str):
+        return Invalid(("Stored allocation has an invalid assignment_id",))
+    metadata = parse_metadata(raw)
+    if isinstance(metadata, Invalid):
+        return Invalid(("Stored allocation has an invalid uuid or created_at",))
+    identifier, created_at = metadata
+    assignment = Unassigned() if assignment_id is None else Assigned(assignment_id)
+    return Allocation(identifier, RequirementSetReference(name, index), status, assignment, created_at)
+
+
+def parse_stored_unit(raw: object) -> Unit | Invalid:
+    if not isinstance(raw, dict):
+        return Invalid(("Stored unit must be a JSON object",))
+    details = parse_unit_details(raw)
+    if isinstance(details, Invalid):
+        return details
+    metadata = parse_metadata(raw)
+    if isinstance(metadata, Invalid):
+        return Invalid(("Stored unit has an invalid uuid or created_at",))
+    identifier, created_at = metadata
+
+    parent = TopLevel() if "parent_uuid" in raw and raw["parent_uuid"] is None else (
+        parse_parent(raw.get("parent_uuid"))
+    )
+    status = raw.get("status")
+    modules = raw.get("module_uuids")
+    if isinstance(parent, Invalid) or not isinstance(status, str) or not isinstance(modules, list):
+        return Invalid(("Stored unit has invalid parent_uuid, status, or module_uuids",))
+    try:
+        module_uuids = tuple(sorted(map(UUID, modules), key=str))
+    except (AttributeError, TypeError, ValueError):
+        return Invalid(("Stored unit has an invalid module UUID",))
+    return Unit(identifier, details, status, parent, module_uuids, created_at)
+
+
+State = tuple[Blueprint, ...]
+AllocationState = tuple[Allocation, ...]
+UnitState = tuple[Unit, ...]
+Record = TypeVar("Record")
+
+
+def parse_records(
+    source: str, resource: str, parse_record: Callable[[object], Record | Invalid]
+) -> tuple[Record, ...] | Invalid:
+    raw = parse_json(source)
+    if not isinstance(raw, list):
+        return Invalid((f"Stored {resource} must be a JSON array",))
+    parsed = tuple(map(parse_record, raw))
+    violations = tuple(
+        violation for item in parsed if isinstance(item, Invalid) for violation in item.violations
+    )
+    if violations:
+        return Invalid(violations)
+    return tuple(item for item in parsed if not isinstance(item, Invalid))
+
+
+def parse_state(source: str) -> State | Invalid:
+    return parse_records(source, "blueprints", parse_stored_blueprint)
+
+
+def parse_allocation_state(source: str) -> AllocationState | Invalid:
+    return parse_records(source, "allocations", parse_stored_allocation)
+
+
+def parse_unit_state(source: str) -> UnitState | Invalid:
+    return parse_records(source, "units", parse_stored_unit)
+
+
+@dataclass(frozen=True)
+class Conflict:
+    name: str
+
+
+@dataclass(frozen=True)
+class MissingIdentifier:
+    identifier: str
+
+
+@dataclass(frozen=True)
+class MissingNames:
+    names: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class MissingBlueprint:
+    name: str
+
+
+@dataclass(frozen=True)
+class MissingAllocation:
+    identifier: str
+
+
+@dataclass(frozen=True)
+class MissingUnit:
+    reference: UnitReference
+
+
+@dataclass(frozen=True)
+class InvalidBindingOperation:
+    identifier: str
+
+
+@dataclass(frozen=True)
+class DuplicateAssignment:
+    assignment: UUID
+
+
+@dataclass(frozen=True)
+class AllocationList:
+    allocations: AllocationState
+
+
+@dataclass(frozen=True)
+class UnitList:
+    units: UnitState
+
+
+@dataclass(frozen=True)
+class UnitAdded:
+    state: UnitState
+    unit: Unit
+
+
+@dataclass(frozen=True)
+class Added:
+    state: State
+    blueprint: Blueprint
+
+
+@dataclass(frozen=True)
+class Deleted:
+    state: State
+    count: int
+
+
+@dataclass(frozen=True)
+class BindingAccepted:
+    state: AllocationState
+
+
+@dataclass(frozen=True)
+class AllocationsDeleted:
+    state: AllocationState
+    count: int
+
+
+BlueprintResult = State | Blueprint | Added | Deleted | Invalid | Conflict | MissingIdentifier | MissingNames
+AllocationResult = (
+    AllocationList | Allocation | BindingAccepted | AllocationsDeleted | Invalid
+    | MissingBlueprint | MissingAllocation | InvalidBindingOperation | DuplicateAssignment
+)
+UnitResult = Unit | UnitList | UnitAdded | Invalid | MissingUnit
+Result = BlueprintResult | AllocationResult | UnitResult
+Operation = Callable[[State], BlueprintResult]
+AllocationPredicate = Callable[[Allocation], bool]
+UnitOperation = Callable[[UnitState], UnitResult]
+
+
+@dataclass(frozen=True)
+class UnitFilter:
+    field: str
+    value: str
+
+    def matches(self, fields: dict[str, str | int | None]) -> bool:
+        if self.field not in fields:
+            return False
+        value = fields[self.field]
+        return self.value == ("null" if value is None else str(value))
+
+
+UNIT_NAMED_FILTERS = ("category", "manufacturer", "host")
+
+
+def parse_unit_filter(expression: str) -> UnitFilter | Invalid:
+    field, separator, value = expression.partition("=")
+    if not separator:
+        return Invalid((f"filter {expression!r} must have the form key=value",))
+    return UnitFilter(field, value)
+
+
+def parse_unit_filters(
+    named: tuple[UnitFilter, ...], expressions: tuple[str, ...]
+) -> tuple[UnitFilter, ...] | Invalid:
+    generic = tuple(map(parse_unit_filter, expressions))
+    violations = tuple(
+        violation
+        for item in generic
+        if isinstance(item, Invalid)
+        for violation in item.violations
+    )
+    if violations:
+        return Invalid(violations)
+    return named + tuple(item for item in generic if isinstance(item, UnitFilter))
+
+
+@dataclass(frozen=True)
+class AllocationListQuery:
+    predicates: tuple[AllocationPredicate, ...]
+
+
+@dataclass(frozen=True)
+class AllocationGet:
+    identifier: str
+
+
+class BindingOperation(Enum):
+    ADD = "add"
+    REMOVE = "remove"
+
+
+AllocationReference = UUID | MissingAllocation
+BindingEntry = tuple[AllocationReference, BindingOperation]
+
+
+@dataclass(frozen=True)
+class AllocationBind:
+    assignment: UUID
+    operations: tuple[BindingEntry, ...]
+
+
+@dataclass(frozen=True)
+class AllocationDeleteAssignment:
+    assignment: UUID
+
+
+@dataclass(frozen=True)
+class AllocationDeleteIds:
+    identifiers: tuple[AllocationReference, ...]
+
+
+AllocationStateCommand = (
+    AllocationListQuery | AllocationGet | AllocationBind
+    | AllocationDeleteAssignment | AllocationDeleteIds
+)
+AllocationCommand = AllocationRequest | AllocationStateCommand
+
+
+def parse_allocation_reference(identifier: str) -> AllocationReference:
+    try:
+        return UUID(identifier)
+    except ValueError:
+        return MissingAllocation(identifier)
+
+
+def parse_assignment(raw: object) -> UUID | Invalid:
+    if isinstance(raw, str):
+        try:
+            return UUID(raw)
+        except ValueError:
+            pass
+    return Invalid(("assignment_id must be a UUID",))
+
+
+def parse_binding_entry(identifier: str, value: object) -> BindingEntry | InvalidBindingOperation:
+    try:
+        operation = BindingOperation(value)
+    except ValueError:
+        return InvalidBindingOperation(identifier)
+    return parse_allocation_reference(identifier), operation
+
+
+def parse_allocation_bind(raw: object) -> AllocationBind | Invalid | InvalidBindingOperation:
+    if not isinstance(raw, dict):
+        return Invalid(("The bind request must be a JSON object",))
+    assignment = parse_assignment(raw.get("assignment_id"))
+    if isinstance(assignment, Invalid):
+        return assignment
+    operations = raw.get("allocations")
+    if not isinstance(operations, dict) or not operations:
+        return Invalid(("allocations must be a non-empty object",))
+
+    entries = tuple(parse_binding_entry(identifier, value) for identifier, value in operations.items())
+    invalid = next((entry for entry in entries if isinstance(entry, InvalidBindingOperation)), None)
+    if invalid is not None:
+        return invalid
+    return AllocationBind(assignment, tuple(entry for entry in entries if isinstance(entry, tuple)))
+
+
+def create(state: State, blueprint: Blueprint) -> Added | Conflict:
+    if any(item.definition.name == blueprint.definition.name for item in state):
+        return Conflict(blueprint.definition.name)
+    return Added((*state, blueprint), blueprint)
+
+
+def list_blueprints(state: State) -> State:
+    return tuple(sorted(state, key=lambda item: (item.created_at, item.definition.name, str(item.uuid))))
+
+
+def get(state: State, identifier: str) -> Blueprint | MissingIdentifier:
+    return next((item for item in state if str(item.uuid) == identifier), MissingIdentifier(identifier))
+
+
+def delete(state: State, identifier: str) -> Deleted | MissingIdentifier:
+    found = get(state, identifier)
+    if isinstance(found, MissingIdentifier):
+        return found
+    return Deleted(tuple(item for item in state if item.uuid != found.uuid), 1)
+
+
+def delete_names(state: State, names: tuple[str, ...]) -> Deleted | MissingNames:
+    existing = frozenset(item.definition.name for item in state)
+    missing = tuple(name for name in names if name not in existing)
+    if missing:
+        return MissingNames(missing)
+    selected = frozenset(names)
+    remaining = tuple(item for item in state if item.definition.name not in selected)
+    return Deleted(remaining, len(state) - len(remaining))
+
+
+def allocation_count(requirement: Requirement) -> int:
+    if isinstance(requirement, ConstrainedRequirement) and "category=TYPE_A" in requirement.capabilities:
+        return 2
+    return 1
+
+
+def plan_allocations(
+    state: State, request: AllocationRequest
+) -> tuple[RequirementSetReference, ...] | MissingBlueprint:
+    name = request.blueprint_name
+    definition = next(
+        (item.definition for item in state if item.definition.name == name),
+        MissingBlueprint(name),
+    )
+    if isinstance(definition, MissingBlueprint):
+        return definition
+    return tuple(
+        RequirementSetReference(name, index)
+        for index, requirement in enumerate(definition.requirement_sets)
+        for _ in range(allocation_count(requirement))
+    )
+
+
+def create_allocation(
+    source: RequirementSetReference, identifier: UUID, created_at: datetime
+) -> Allocation:
+    return Allocation(identifier, source, "unbound", Unassigned(), created_at)
+
+
+def assigned_to(identifier: str) -> AllocationPredicate:
+    assignment = Assigned(identifier)
+    return lambda allocation: allocation.assignment == assignment
+
+
+def has_status(status: str) -> AllocationPredicate:
+    return lambda allocation: allocation.binding_status == status
+
+
+def list_allocations(state: AllocationState, query: AllocationListQuery) -> AllocationList:
+    selected = (
+        item for item in state if all(predicate(item) for predicate in query.predicates)
+    )
+    ordered = sorted(selected, key=lambda item: (item.created_at, str(item.uuid)))
+    return AllocationList(tuple(ordered))
+
+
+def get_allocation(state: AllocationState, query: AllocationGet) -> Allocation | MissingAllocation:
+    identifier = query.identifier
+    return next((item for item in state if str(item.uuid) == identifier), MissingAllocation(identifier))
+
+
+def missing_allocation(
+    state: AllocationState, identifiers: tuple[AllocationReference, ...]
+) -> MissingAllocation | None:
+    existing = frozenset(allocation.uuid for allocation in state)
+    for identifier in identifiers:
+        if isinstance(identifier, MissingAllocation):
+            return identifier
+        if identifier not in existing:
+            return MissingAllocation(str(identifier))
+    return None
+
+
+def bind_allocations(
+    state: AllocationState, request: AllocationBind
+) -> BindingAccepted | MissingAllocation | DuplicateAssignment:
+    missing = missing_allocation(state, tuple(identifier for identifier, _ in request.operations))
+    if missing is not None:
+        return missing
+
+    matches_assignment = assigned_to(str(request.assignment))
+    is_bound = has_status("bound")
+    has_add = any(operation is BindingOperation.ADD for _, operation in request.operations)
+    if has_add and any(
+        matches_assignment(allocation) and is_bound(allocation) for allocation in state
+    ):
+        return DuplicateAssignment(request.assignment)
+
+    operations = dict(request.operations)
+    assignment = Assigned(str(request.assignment))
+
+    def apply(allocation: Allocation) -> Allocation:
+        match operations.get(allocation.uuid):
+            case BindingOperation.ADD:
+                return replace(allocation, binding_status="bound", assignment=assignment)
+            case BindingOperation.REMOVE if allocation.binding_status == "unbound":
+                return allocation
+            case BindingOperation.REMOVE:
+                return replace(allocation, binding_status="unbound", assignment=Unassigned())
+            case None:
+                return allocation
+
+    return BindingAccepted(tuple(map(apply, state)))
+
+
+def delete_matching_allocations(
+    state: AllocationState, matches: AllocationPredicate
+) -> AllocationsDeleted:
+    remaining = tuple(allocation for allocation in state if not matches(allocation))
+    return AllocationsDeleted(remaining, len(state) - len(remaining))
+
+
+def delete_allocation_ids(
+    state: AllocationState, request: AllocationDeleteIds
+) -> AllocationsDeleted | MissingAllocation:
+    missing = missing_allocation(state, request.identifiers)
+    if missing is not None:
+        return missing
+    selected = frozenset(request.identifiers)
+    return delete_matching_allocations(state, lambda allocation: allocation.uuid in selected)
+
+
+def apply_allocation_command(
+    state: AllocationState, command: AllocationStateCommand
+) -> AllocationResult:
+    match command:
+        case AllocationListQuery():
+            return list_allocations(state, command)
+        case AllocationGet():
+            return get_allocation(state, command)
+        case AllocationBind():
+            return bind_allocations(state, command)
+        case AllocationDeleteAssignment(assignment):
+            return delete_matching_allocations(state, assigned_to(str(assignment)))
+        case AllocationDeleteIds():
+            return delete_allocation_ids(state, command)
+
+
+def get_unit(state: UnitState, reference: UnitReference) -> Unit | MissingUnit:
+    return next(
+        (unit for unit in state if str(unit.uuid) == reference.identifier),
+        MissingUnit(reference),
+    )
+
+
+def create_unit(
+    state: UnitState, request: UnitRequest, identifier: UUID, created_at: datetime
+) -> UnitAdded | MissingUnit:
+    if isinstance(request.parent, UnitReference):
+        parent = get_unit(state, request.parent)
+        if isinstance(parent, MissingUnit):
+            return parent
+
+    unit = Unit(identifier, request.details, "active", request.parent, (), created_at)
+    return UnitAdded((*state, unit), unit)
+
+
+def unit_scalar_fields(unit: Unit) -> dict[str, str | int | None]:
+    return {
+        "uuid": str(unit.uuid),
+        "category": unit.details.category,
+        "manufacturer": unit.details.manufacturer,
+        "host": unit.details.host,
+        "status": unit.status,
+        "parent_uuid": unit.parent.identifier if isinstance(unit.parent, UnitReference) else None,
+        "capacity": unit.details.capacity,
+        "created_at": timestamp(unit.created_at),
+    }
+
+
+def unit_order(unit: Unit) -> tuple[str, str, datetime, UUID]:
+    return unit.details.host, unit.details.category, unit.created_at, unit.uuid
+
+
+def list_units(state: UnitState, filters: tuple[UnitFilter, ...]) -> UnitList:
+    def matches(unit: Unit) -> bool:
+        fields = unit_scalar_fields(unit)
+        return all(item.matches(fields) for item in filters)
+
+    return UnitList(tuple(sorted(filter(matches, state), key=unit_order)))
+
+
+def requirement_json(requirement: Requirement) -> dict:
+    fields = {
+        "resource_type": requirement.resource_type,
+        "resource_count": requirement.resource_count,
+    }
+    if isinstance(requirement, ConstrainedRequirement):
+        return {**fields, "capabilities": list(requirement.capabilities)}
+    return fields
+
+
+def blueprint_json(blueprint: Blueprint) -> dict:
+    return {
+        "uuid": str(blueprint.uuid),
+        "name": blueprint.definition.name,
+        "requirement_sets": list(map(requirement_json, blueprint.definition.requirement_sets)),
+        "created_at": timestamp(blueprint.created_at),
+    }
+
+
+def allocation_json(allocation: Allocation) -> dict:
+    assignment = allocation.assignment
+    return {
+        "uuid": str(allocation.uuid),
+        "blueprint_name": allocation.source.blueprint_name,
+        "requirement_set_index": allocation.source.requirement_set_index,
+        "binding_status": allocation.binding_status,
+        "assignment_id": assignment.identifier if isinstance(assignment, Assigned) else None,
+        "created_at": timestamp(allocation.created_at),
+    }
+
+
+def unit_json(unit: Unit) -> dict:
+    return {**unit_scalar_fields(unit), "module_uuids": list(map(str, unit.module_uuids))}
+
+
+class ArgumentError(Exception):
+    pass
+
+
+class ArgumentParser(argparse.ArgumentParser):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, add_help=False, allow_abbrev=False, **kwargs)
+
+    def error(self, message: str) -> None:
+        raise ArgumentError(message)
+
+
+def parse_args(arguments: list[str]) -> argparse.Namespace:
+    parser = ArgumentParser()
+    parser.add_argument("--data-dir", type=Path)
+    resources = parser.add_subparsers(dest="resource", required=True)
+    blueprint = resources.add_parser("blueprint")
+    commands = blueprint.add_subparsers(dest="command", required=True)
+    commands.add_parser("create")
+    commands.add_parser("list")
+    commands.add_parser("get").add_argument("uuid")
+    deletion = commands.add_parser("delete").add_mutually_exclusive_group(required=True)
+    deletion.add_argument("uuid", nargs="?")
+    deletion.add_argument("--names")
+
+    allocation = resources.add_parser("allocation")
+    allocation_commands = allocation.add_subparsers(dest="command", required=True)
+    allocation_commands.add_parser("create")
+    listing = allocation_commands.add_parser("list")
+    listing.add_argument("--assignment")
+    listing.add_argument("--status")
+    allocation_commands.add_parser("get").add_argument("uuid")
+    binding = allocation_commands.add_parser("bind")
+    binding.add_argument("--data-dir", type=Path, default=argparse.SUPPRESS)
+    allocation_deletion = allocation_commands.add_parser("delete")
+    allocation_deletion.add_argument("--data-dir", type=Path, default=argparse.SUPPRESS)
+    allocation_selector = allocation_deletion.add_mutually_exclusive_group(required=True)
+    allocation_selector.add_argument("--assignment")
+    allocation_selector.add_argument("--ids")
+
+    unit = resources.add_parser("unit")
+    unit_commands = unit.add_subparsers(dest="command", required=True)
+    unit_commands.add_parser("create")
+    unit_listing = unit_commands.add_parser("list")
+    for field in UNIT_NAMED_FILTERS:
+        unit_listing.add_argument(f"--{field}", action="append")
+    unit_listing.add_argument("--filter", action="append")
+    unit_commands.add_parser("get").add_argument("uuid")
+
+    args = parser.parse_args(arguments)
+    if args.data_dir is None:
+        parser.error("the following arguments are required: --data-dir")
+    return args
+
+
+def read_records(
+    path: Path, parse: Callable[[str], tuple[Record, ...] | Invalid]
+) -> tuple[Record, ...] | Invalid:
+    try:
+        source = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return ()
+    return parse(source)
+
+
+def write_records(path: Path, records: list[dict]) -> None:
+    output = NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False)
+    temporary = Path(output.name)
+    try:
+        with output:
+            json.dump(records, output)
+            output.flush()
+            os.fsync(output.fileno())
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def read_input() -> object | Invalid:
+    return parse_json(sys.stdin.buffer.read().decode("utf-8"))
+
+
+def utc_now() -> datetime:
+    return datetime.now(timezone.utc).replace(microsecond=0)
+
+
+def prepare_operation(args: argparse.Namespace) -> Operation | Invalid:
+    match args.command:
+        case "create":
+            raw = read_input()
+            if isinstance(raw, Invalid):
+                return raw
+            definition = parse_definition(raw)
+            if isinstance(definition, Invalid):
+                return definition
+            blueprint = Blueprint(uuid4(), definition, utc_now())
+            return lambda state: create(state, blueprint)
+        case "list":
+            return list_blueprints
+        case "get":
+            identifier = args.uuid
+            return lambda state: get(state, identifier)
+        case "delete" if args.names is not None:
+            names = tuple(args.names.split(","))
+            return lambda state: delete_names(state, names)
+        case "delete":
+            identifier = args.uuid
+            return lambda state: delete(state, identifier)
+
+
+def prepare_allocation_command(
+    args: argparse.Namespace,
+) -> AllocationCommand | Invalid | InvalidBindingOperation:
+    match args.command:
+        case "create":
+            raw = read_input()
+            return raw if isinstance(raw, Invalid) else parse_allocation_request(raw)
+        case "list":
+            filters = ((args.assignment, assigned_to), (args.status, has_status))
+            predicates = tuple(make(value) for value, make in filters if value is not None)
+            return AllocationListQuery(predicates)
+        case "get":
+            return AllocationGet(args.uuid)
+        case "bind":
+            raw = read_input()
+            return raw if isinstance(raw, Invalid) else parse_allocation_bind(raw)
+        case "delete" if args.assignment is not None:
+            assignment = parse_assignment(args.assignment)
+            return assignment if isinstance(assignment, Invalid) else AllocationDeleteAssignment(assignment)
+        case "delete":
+            return AllocationDeleteIds(tuple(map(parse_allocation_reference, args.ids.split(","))))
+
+
+def prepare_unit_operation(args: argparse.Namespace) -> UnitOperation | Invalid:
+    match args.command:
+        case "create":
+            raw = read_input()
+            request = raw if isinstance(raw, Invalid) else parse_unit_request(raw)
+            if isinstance(request, Invalid):
+                return request
+            identifier, created_at = uuid4(), utc_now()
+            return lambda state: create_unit(state, request, identifier, created_at)
+        case "list":
+            named = tuple(
+                UnitFilter(field, value)
+                for field in UNIT_NAMED_FILTERS
+                for value in (getattr(args, field) or ())
+            )
+            filters = parse_unit_filters(named, tuple(args.filter or ()))
+            if isinstance(filters, Invalid):
+                return filters
+            return lambda state: list_units(state, filters)
+        case "get":
+            reference = UnitReference(args.uuid)
+            return lambda state: get_unit(state, reference)
+
+
+@contextmanager
+def locked_data_dir(data_dir: Path) -> Iterator[None]:
+    data_dir.mkdir(parents=True, exist_ok=True)
+    with (data_dir / ".forge.lock").open("a", encoding="utf-8") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def run_blueprint_operation(data_dir: Path, operation: Operation) -> BlueprintResult:
+    path = data_dir / "blueprints.json"
+    with locked_data_dir(data_dir):
+        state = read_records(path, parse_state)
+        if isinstance(state, Invalid):
+            return state
+        result = operation(state)
+        if isinstance(result, (Added, Deleted)):
+            write_records(path, list(map(blueprint_json, result.state)))
+        return result
+
+
+def run_allocation_creation(
+    data_dir: Path, path: Path, request: AllocationRequest
+) -> AllocationResult:
+    blueprints = read_records(data_dir / "blueprints.json", parse_state)
+    if isinstance(blueprints, Invalid):
+        return blueprints
+    sources = plan_allocations(blueprints, request)
+    if isinstance(sources, MissingBlueprint):
+        return sources
+    state = read_records(path, parse_allocation_state)
+    if isinstance(state, Invalid):
+        return state
+    created_at = utc_now()
+    created = tuple(create_allocation(source, uuid4(), created_at) for source in sources)
+    write_records(path, list(map(allocation_json, (*state, *created))))
+    return AllocationList(created)
+
+
+def run_allocation_command(data_dir: Path, command: AllocationCommand) -> AllocationResult:
+    path = data_dir / "allocations.json"
+    with locked_data_dir(data_dir):
+        if isinstance(command, AllocationRequest):
+            return run_allocation_creation(data_dir, path, command)
+        state = read_records(path, parse_allocation_state)
+        if isinstance(state, Invalid):
+            return state
+        result = apply_allocation_command(state, command)
+        if isinstance(result, (BindingAccepted, AllocationsDeleted)) and result.state != state:
+            write_records(path, list(map(allocation_json, result.state)))
+        return result
+
+
+def run_unit_operation(data_dir: Path, operation: UnitOperation) -> UnitResult:
+    path = data_dir / "units.json"
+    with locked_data_dir(data_dir):
+        state = read_records(path, parse_unit_state)
+        if isinstance(state, Invalid):
+            return state
+        result = operation(state)
+        if isinstance(result, UnitAdded):
+            write_records(path, list(map(unit_json, result.state)))
+        return result
+
+
+def run(arguments: list[str]) -> Result:
+    args = parse_args(arguments)
+    if args.resource == "allocation":
+        command = prepare_allocation_command(args)
+        if isinstance(command, (Invalid, InvalidBindingOperation)):
+            return command
+        return run_allocation_command(args.data_dir, command)
+    if args.resource == "unit":
+        unit_operation = prepare_unit_operation(args)
+        if isinstance(unit_operation, Invalid):
+            return unit_operation
+        return run_unit_operation(args.data_dir, unit_operation)
+    operation = prepare_operation(args)
+    return operation if isinstance(operation, Invalid) else run_blueprint_operation(args.data_dir, operation)
+
+
+def render(result: Result) -> tuple[int, dict | list]:
+    match result:
+        case Invalid(violations):
+            return 1, {"error": "validation_error", "detail": "; ".join(violations)}
+        case Conflict(name):
+            return 1, {"error": "conflict", "detail": f'Blueprint name "{name}" already exists'}
+        case MissingIdentifier(identifier):
+            return 1, {"error": "not_found", "detail": f'Blueprint "{identifier}" was not found'}
+        case MissingNames(names):
+            return 1, {"error": "not_found", "detail": list(names)}
+        case MissingBlueprint(name):
+            return 1, {"error": "not_found", "detail": f'Blueprint "{name}" was not found'}
+        case MissingAllocation(identifier):
+            return 1, {"error": "not_found", "detail": f'Allocation "{identifier}" was not found'}
+        case MissingUnit(UnitReference(identifier)):
+            return 1, {"error": "not_found", "detail": f'Unit "{identifier}" was not found'}
+        case InvalidBindingOperation(identifier):
+            return 1, {"error": "invalid_operation", "detail": f'Operation for allocation "{identifier}" must be add or remove'}
+        case DuplicateAssignment(assignment):
+            return 1, {"error": "duplicate_assignment", "detail": f'Assignment "{assignment}" already has bound allocations'}
+        case Added(_, blueprint) | (Blueprint() as blueprint):
+            return 0, blueprint_json(blueprint)
+        case Deleted(_, count) | AllocationsDeleted(_, count):
+            return 0, {"deleted": count}
+        case BindingAccepted():
+            return 0, {"status": "accepted"}
+        case Allocation() as allocation:
+            return 0, allocation_json(allocation)
+        case AllocationList(allocations):
+            return 0, list(map(allocation_json, allocations))
+        case UnitAdded(_, unit) | (Unit() as unit):
+            return 0, unit_json(unit)
+        case UnitList(units):
+            return 0, list(map(unit_json, units))
+        case tuple() as blueprints:
+            return 0, list(map(blueprint_json, blueprints))
+
+
+def main() -> int:
+    sys.set_int_max_str_digits(0)
+    try:
+        result = run(sys.argv[1:])
+    except (ArgumentError, OSError, UnicodeError) as error:
+        result = Invalid((str(error),))
+    code, payload = render(result)
+    print(json.dumps(payload))
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

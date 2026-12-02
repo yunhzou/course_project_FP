@@ -1,0 +1,333 @@
+\documentclass[sigplan,nonacm,screen,10pt]{acmart}
+\settopmatter{printacmref=false,printfolios=true}
+\renewcommand\footnotetextcopyrightpermission[1]{}
+\usepackage{booktabs}
+\usepackage{listings}
+\lstset{basicstyle=\ttfamily\scriptsize,columns=fullflexible,keepspaces=true,showstringspaces=false,
+  xleftmargin=0.6em,aboveskip=3pt,belowskip=3pt,language=Python,keywordstyle=\bfseries}
+\citestyle{acmnumeric}
+\emergencystretch=2.5em
+\setlength{\tabcolsep}{4pt}
+
+\newcommand{\base}{\textsc{Baseline}}
+\newcommand{\anti}{\textsc{Anti-slop}}
+\newcommand{\fp}{\textsc{Functional}}
+
+\begin{document}
+
+\title{Functional Design Principles Stop Structural Erosion in Agent-Written Code}
+\subtitle{CSC2126 Advanced Functional Programming, Fall 2026: Course Project Report}
+
+\author{Yunheng Zou}
+\affiliation{\institution{University of Toronto}\city{Toronto}\country{Canada}}
+\author{Yuchi Zhao}
+\affiliation{\institution{University of Toronto}\city{Toronto}\country{Canada}}
+
+\begin{abstract}
+Coding agents now extend their own programs over many requests, and SlopCodeBench shows that these programs degrade as they grow: complexity collects in a few large functions, and prompts written against this decay lower its starting level without changing its course. Here we show that six functional design principles, given to the agent as a prompt, stop this structural erosion. We ran a coding agent on two SlopCodeBench problems under three prompts, with five independent runs each, and measured every checkpoint with the benchmark's tests and metrics, a static count of functional constructs, cross-route property tests and a single-site mutation probe. The agent followed the principles: its final programs held 81 frozen dataclasses and 2 \texttt{raise} statements on average, against 0 and 53 without them. Erosion at the last checkpoint fell from 0.57 to 0.22 while the share of hidden tests passed stayed at 89 to 90 per cent. Erosion stayed flat across checkpoints under the functional prompt on both problems. The functional programs were twice as long, and the benchmark's verbosity score rose because its rules count dataclasses as waste. Every functional program attached a response field required on all commands in one place; four of five programs under each other prompt did so in two. These results make functional structure a practical instruction for long-running agents and call for quality metrics that do not penalize types.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}
+
+A coding agent is a language model that edits files and runs commands until a task is done. Developers now hand such agents a sequence of feature requests on one program. The agent reads its earlier code, adds the new behaviour and stops when its own checks pass. The developer often reads only the result of the tests.
+
+This workflow has a known cost. SlopCodeBench gives agents 36 programming problems, each split into three to eight checkpoints, and scores the code after every checkpoint~\cite{slop}. Its authors report that structural erosion rose in 77\% of the trajectories they ran. Erosion is the share of a program's complexity that sits in functions with a cyclomatic complexity above ten~\cite{mccabe}. In plain terms, each new requirement becomes another branch in a function that was already large.
+
+Functional programming has a standing answer to this growth. Hughes argued that higher-order functions and composition let a program grow by adding small parts in place of editing large ones~\cite{hughes}. Parnas asked that each design decision be hidden behind one module~\cite{parnas}. Later practice turned these ideas into working rules: keep effects at the edge of the program~\cite{boundaries}, parse input once into typed values~\cite{parse}, and choose types under which illegal states cannot be written down~\cite{minsky}.
+
+We test whether these rules change how an agent's program ages. We wrote six functional design principles as a prompt and gave it to an agent on two SlopCodeBench problems. We compared the resulting programs with those written under the benchmark's plain prompt and under its own prompt against code decay. Our contributions are the following.
+
+\begin{itemize}
+\item The agent adopted the functional style when asked, and we measure that adoption from the source (\S\ref{sec:adherence}).
+\item Erosion stayed low and flat under the functional prompt, at no cost in tests passed (\S\ref{sec:erosion}).
+\item The functional programs were twice as long, and the benchmark's verbosity score penalizes their types (\S\ref{sec:length}, \S\ref{sec:verbosity}).
+\item A mutation probe finds that only the functional programs kept a single owner for a rule that spans every command (\S\ref{sec:owner}).
+\end{itemize}
+
+\section{Background}
+
+\subsection{SlopCodeBench}
+
+A SlopCodeBench problem is a command-line or web program described only by its behaviour. The description is split into checkpoints. At checkpoint $i$ the agent receives the text of that checkpoint and the directory it left after checkpoint $i-1$. It does not receive its earlier conversation or the tests. After each checkpoint the benchmark runs hidden tests against the program from outside, through its command line. The tests of earlier checkpoints run again as regression tests.
+
+The benchmark reports two structural metrics~\cite{slop}. For a function $f$ with cyclomatic complexity $\mathrm{CC}(f)$ and $\mathrm{SLOC}(f)$ source lines, the \emph{mass} is $\mathrm{CC}(f)\sqrt{\mathrm{SLOC}(f)}$. \emph{Erosion} is the mass of the functions with $\mathrm{CC}(f)>10$ divided by the mass of all functions. \emph{Verbosity} is the share of source lines that are flagged by one of 137 syntactic rules or that belong to a duplicated block.
+
+The authors also tried two prompts meant to improve quality. Both lowered erosion and verbosity. They lowered the share of checkpoints solved by 2.4 and 3.6 percentage points on average over three models, and the authors report little effect on the degradation that followed. One of these prompts, which we call \anti{}, ships with the benchmark. It tells the agent to split code into files, to avoid large functions and to avoid a list of named habits.
+
+\subsection{Functional design principles}
+
+We use six principles. Each is standard in functional programming, and each leaves a trace that can be counted in Python source.
+
+\begin{enumerate}
+\item \emph{Pure core, effectful shell.} Argument parsing, file access, the clock and printing stay at the edge of the program. The rest is functions from values to values~\cite{boundaries}.
+\item \emph{Immutable data.} Functions do not change their arguments or shared state.
+\item \emph{Parse, don't validate.} Raw input is converted once into typed domain values, and later functions accept only those types~\cite{parse}.
+\item \emph{Make illegal states unrepresentable.} Alternatives are distinct types, not flags and optional fields~\cite{minsky}.
+\item \emph{Errors are values.} The core returns explicit error results. Only the shell chooses exit codes and messages.
+\item \emph{Build by composition.} New behaviour composes small functions and passes functions as arguments, in place of new branches in old functions~\cite{hughes}.
+\end{enumerate}
+
+The prompt that carries these principles does not mention function size, duplication, refactoring or files. Any effect on erosion therefore comes from the style and not from an instruction about the metric.
+
+\section{Method}
+
+\subsection{Problems}
+
+We used two problems from SlopCodeBench. \texttt{file\_backup} is a backup scheduler with four checkpoints and 89 hidden tests at the last one. \texttt{forge} is a resource manager with eight checkpoints and 295 hidden tests at the last one. Its command line grows to 24 commands over five kinds of resource. Checkpoint 7 adds a revision flag that every command must accept, and checkpoint 8 adds role and scope flags with the same reach. We chose \texttt{forge} because these two checkpoints state rules that hold for every command, which is where separate implementations of one rule can appear.
+
+\subsection{Agent and model}
+
+The agent was Codex CLI 0.172.0 with the model GPT-6.2-sol at medium reasoning effort. We ran it through the SlopCodeBench runner (commit \texttt{de70a47}), which starts a fresh Docker container for every checkpoint and keeps only the working directory. The programs were written in Python 3.12, the language of the benchmark's metrics.
+
+\subsection{Prompt conditions}
+
+We varied one thing, the text placed before the checkpoint description.
+
+\begin{description}
+\item[\base{}] The benchmark's default prompt. It asks for a program that solves the specification and adds nothing else.
+\item[\anti{}] The benchmark's prompt against code decay (\S2.1).
+\item[\fp{}] The default prompt followed by the six principles of \S2.2, each as one or two sentences.
+\end{description}
+
+\subsection{Runs}
+
+A \emph{run} is one agent developing one problem under one prompt condition, from an empty directory to the last checkpoint. We made five runs for each problem and condition. This gives 30 runs and 180 checkpoints. No run failed or timed out. A \emph{program} is the code that a run left after a given checkpoint.
+
+\subsection{Benchmark measurements}
+
+For every checkpoint we recorded the share of hidden tests passed, the source lines, the largest cyclomatic complexity of any function, erosion and verbosity. All five come from the benchmark's own tools.
+
+\subsection{Adherence to the principles}
+
+We counted functional constructs in the last program of each run by parsing its source. We counted dataclasses declared frozen, enumeration classes, \texttt{raise} statements, functions that take or call a function parameter, and functions that call an input or output operation. The script reads source and does not run it.
+
+\subsection{Cross-route properties}
+
+A \emph{route} is one command of \texttt{forge} together with a fixed argument pattern, such as \texttt{unit get} with an unknown identifier. We wrote 24 routes that cover every resource and action. A \emph{cross-route property} is a rule that the specification states for all commands, checked on each route in turn. We took eight such rules from checkpoints 7 and 8. Six concern the revision flag: the default value, the keyword \texttt{latest}, leading zeros, malformed values, values out of range and the form of an error. Two concern the scope and role flags.
+
+For each property we generated inputs at random from a fixed seed, in the manner of QuickCheck~\cite{quickcheck}, and ran every route through the command line in a container. The reference solution of the benchmark satisfied all eight properties on all routes, which confirms that the properties follow from the specification.
+
+\subsection{Single-site mutation probe}
+
+Two routes can agree on a rule because they share one implementation or because they hold two copies that happen to match. Tests cannot tell these apart. A mutation can~\cite{mutation}. We define an \emph{owner} of a rule as a source site whose change alters the rule's outcome on at least one route. A rule has a \emph{single owner} when one site alters the outcome on every route.
+
+For a rule we took the string literal that names it, for example the error category \texttt{parse\_error}. We changed each occurrence of that literal in the program on its own and ran the matching property on all 24 routes. We applied the probe to four rules of checkpoint 7 on the last program of every \texttt{forge} run.
+
+\subsection{Choices made after seeing data}
+
+We added the mutation probe after the cross-route properties passed everywhere, and we chose its four rules at that point. We broke the verbosity score down by rule after seeing that it was highest under \fp{}. The course proposal planned a smaller task of our own design. We moved to SlopCodeBench so that the problems, tests and metrics came from an outside source.
+
+\section{Results}
+
+\subsection{The agent followed the functional principles}
+\label{sec:adherence}
+
+The last \texttt{forge} programs under \fp{} held 81 frozen dataclasses on average, and those under \base{} held none (Table~\ref{tab:adherence}). The \fp{} programs raised almost no exceptions, since they returned errors as values, and they passed functions as arguments in ten places. The \anti{} programs were close to \base{} on every count. The same pattern held on \texttt{file\_backup}: 39 frozen dataclasses against none, and 3 \texttt{raise} statements against 13. On that problem the share of functions that perform input or output fell from 68\% under \base{} to 36\% under \fp{}. The differences in the following sections can therefore be read as effects of the functional style.
+
+\begin{table}[t]
+\caption{Functional constructs in the last \texttt{forge} program of each run. Each value is the mean of five runs.}
+\label{tab:adherence}
+\small
+\begin{tabular}{lrrr}
+\toprule
+Construct & Baseline & Anti-slop & Functional \\
+\midrule
+Frozen dataclasses & 0 & 0.6 & 81.4 \\
+Enumeration classes & 0 & 0.4 & 10.8 \\
+\texttt{raise} statements & 53.0 & 54.0 & 1.6 \\
+Higher-order functions & 0 & 0 & 10.0 \\
+Functions & 62 & 76 & 144 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/forge_trajectories.pdf}
+\caption{The \texttt{forge} programs across its eight checkpoints under three prompt conditions. Each line is the mean of five runs and each band spans the lowest and highest run. \textbf{a}, Erosion, the share of complexity mass in functions with cyclomatic complexity above ten. \textbf{b}, Source lines. \textbf{c}, Share of hidden tests passed, regression tests included. Erosion under \fp{} stays below 0.3 at every checkpoint while its programs grow fastest and pass as many tests as the others.}
+\label{fig:forge}
+\end{figure*}
+
+\subsection{Functional programs eroded less and passed as many tests}
+\label{sec:erosion}
+
+Erosion at the last checkpoint of \texttt{forge} was 0.22 under \fp{} and 0.57 under \base{}, a reduction of 62\% (Fig.~\ref{fig:forge}a, Table~\ref{tab:final}). The highest \fp{} run, at 0.28, lay below the lowest \base{} run, at 0.48. The largest cyclomatic complexity of any function fell from 35 to 16. The share of hidden tests passed was 89\% under \base{} and 90\% under both other conditions (Fig.~\ref{fig:forge}c). The two quality prompts that the SlopCodeBench authors tested lowered the share of checkpoints solved on average~\cite{slop}. The functional prompt did not.
+
+\begin{table}[t]
+\caption{The last program of each run: checkpoint 8 of \texttt{forge} and checkpoint 4 of \texttt{file\_backup}. Each value is the mean of five runs. Base., Anti.\ and Func.\ are the three prompt conditions. Max.\ complexity is the largest cyclomatic complexity of any function.}
+\label{tab:final}
+\small
+\begin{tabular}{llrrr}
+\toprule
+Problem & Measure & Base. & Anti. & Func. \\
+\midrule
+\texttt{forge} & Tests passed (\%) & 88.8 & 89.7 & 90.4 \\
+ & Erosion & 0.57 & 0.28 & 0.22 \\
+ & Max.\ complexity & 35.0 & 15.8 & 16.4 \\
+ & Source lines & 894 & 1119 & 1749 \\
+ & Files & 1.0 & 12.8 & 1.0 \\
+ & Verbosity & 0.25 & 0.26 & 0.37 \\
+\midrule
+\texttt{file\_backup} & Tests passed (\%) & 22.9 & 28.1 & 22.9 \\
+ & Erosion & 0.62 & 0.44 & 0.47 \\
+ & Max.\ complexity & 33.0 & 19.4 & 25.2 \\
+ & Source lines & 375 & 450 & 763 \\
+ & Verbosity & 0.25 & 0.13 & 0.30 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Erosion stayed flat under the functional prompt.} The course of erosion matters more than its level, because a long project passes many checkpoints. Table~\ref{tab:slope} gives the change between the first and the last checkpoint. Under \fp{} erosion moved by $-0.05$ on \texttt{forge} and by $+0.03$ on \texttt{file\_backup}. Under \anti{} it started lower and then rose on both problems, by 0.14 and by 0.44. This rise matches the report of the benchmark's authors that their prompts improve the starting quality and have little effect on the degradation that follows~\cite{slop}. The functional prompt held the level.
+
+\begin{table}[t]
+\caption{Erosion at the first and the last checkpoint. Each value is the mean of five runs.}
+\label{tab:slope}
+\small
+\begin{tabular}{llrrr}
+\toprule
+Problem & Condition & First & Last & Change \\
+\midrule
+\texttt{forge} & Baseline & 0.65 & 0.57 & $-0.07$ \\
+ & Anti-slop & 0.13 & 0.28 & $+0.14$ \\
+ & Functional & 0.27 & 0.22 & $-0.05$ \\
+\midrule
+\texttt{file\_backup} & Baseline & 0.24 & 0.62 & $+0.38$ \\
+ & Anti-slop & 0.00 & 0.44 & $+0.44$ \\
+ & Functional & 0.44 & 0.47 & $+0.03$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Correctness on \texttt{file\_backup} did not separate the conditions.} Two errors shared by many runs set the share of tests passed on this problem. From checkpoint 3 on, every program rejected a destination address that the tests of earlier checkpoints still used, and those regression tests failed in all 15 runs. Two runs, one under \base{} and one under \fp{}, also printed timestamps in a form that the tests did not accept. We therefore read only the structural measures of \texttt{file\_backup}.
+
+\subsection{Functional programs were twice as long}
+\label{sec:length}
+
+The last \texttt{forge} programs had 1749 source lines under \fp{} and 894 under \base{} (Fig.~\ref{fig:forge}b). The ratio on \texttt{file\_backup} was the same, 763 lines against 375. The added lines are type declarations and small functions: the number of functions rose from 62 to 144 (Table~\ref{tab:adherence}). All \fp{} programs remained a single file. Only \anti{}, whose prompt asks for it, split the program into files.
+
+\subsection{The verbosity score counts functional types as waste}
+\label{sec:verbosity}
+
+Verbosity on \texttt{forge} was 0.37 under \fp{} and 0.25 under \base{}. We listed the rule findings behind the score (Fig.~\ref{fig:verbosity}). A \fp{} program drew 134 findings from two rules about dataclasses. One rule fires on every dataclass once a file holds more than ten. The other fires on a dataclass with two fields or fewer. A \base{} program drew none from these rules, since it declared no dataclasses. Small immutable types are what principles 3 and 4 ask for. The score therefore reads a design choice as a defect, and the same two rules account for more than half of the findings under \fp{}.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/verbosity_rules.pdf}
+\caption{Findings of the verbosity rules in the last \texttt{forge} program, as the mean of five runs per prompt condition. Rose: the two rules about dataclasses. Grey: all other rules. The dataclass rules fire almost only on the \fp{} programs.}
+\label{fig:verbosity}
+\end{figure}
+
+\subsection{All programs agreed across routes}
+\label{sec:props}
+
+Every program satisfied every cross-route property on every route. We ran the six revision properties on the programs of checkpoints 7 and 8 and the two flag properties on those of checkpoint 8, for all 15 \texttt{forge} runs. None of the 4830 route checks failed. An agent with the plain prompt already kept the behaviour of 24 commands consistent on rules that were stated for all of them.
+
+\subsection{Only functional programs kept one owner for the response field}
+\label{sec:owner}
+
+Equal behaviour does not show how many places decide a rule, so we applied the mutation probe. Three of the four rules had a single owner in all 15 programs (Table~\ref{tab:owner}). The fourth rule requires every response to carry the negotiated revision. All five \fp{} programs had a single owner for it. Four of five \base{} programs and four of five \anti{} programs had two owners. In each of those eight programs one site decided the rule for the 17 routes that return an error and another site decided it for the 7 routes that return a result.
+
+\begin{table}[t]
+\caption{Programs with a single owner for each rule of checkpoint 7, out of five \texttt{forge} runs per prompt condition (Base., Anti., Func.).}
+\label{tab:owner}
+\small
+\begin{tabular}{lrrr}
+\toprule
+Rule & Base. & Anti. & Func. \\
+\midrule
+Malformed revision is a parse error & 5 & 5 & 5 \\
+Revision out of range is rejected & 5 & 5 & 5 \\
+\texttt{latest} resolves to 1.2 & 5 & 5 & 5 \\
+Every response carries the revision & 1 & 1 & 5 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Listing~\ref{lst:owner} shows the cause. The \base{} program handles errors as exceptions, so the error branch and the result branch each build their own response. The \fp{} program returns errors as values of the same response type as results (principle 5). One function then turns any response into output, and the field is added there.
+
+\begin{figure}[t]
+\begin{lstlisting}[caption={The revision field in a \base{} program (top, two owners) and in a \fp{} program (bottom, one owner). Both pass the same tests.},label={lst:owner}]
+# Baseline: forge.py, main()
+except ForgeError as error:
+    print(encode_json({"error": error.category,
+        "detail": str(error), "revision": revision}))
+    return 1
+...
+print(encode_json({**result, "revision": revision}))
+
+# Functional: forge.py
+def encode_response(result: Response,
+                    revision: Revision) -> dict[str, object]:
+    return (encode_response_fields(result, revision)
+            | {"revision": revision})
+\end{lstlisting}
+\end{figure}
+
+\anti{} lowered erosion and split the program into 13 files, yet it left this rule with two owners as often as \base{} did. Low erosion and single ownership are separate properties of a program, and in our runs only the functional style delivered both.
+
+\section{Discussion}
+
+\paragraph{Why the functional style resists erosion.} Erosion grows when a new requirement is met by a new branch in an existing function. Principle 6 asks for a new function instead, and principles 3 and 4 move case distinctions into types, where they cost no cyclomatic complexity. The agent's programs show both effects: more than twice as many functions, and a largest complexity that is half that of \base{}. \anti{} names large functions as a habit to avoid, and it reached a similar level at the last checkpoint of \texttt{forge}, but its erosion rose with each checkpoint. A rule about style gave the agent a way to add code. A rule about the metric gave it only a thing to avoid.
+
+\paragraph{Why errors as values produce single owners.} A rule that spans every command must be applied to every kind of response. When errors travel as exceptions, the program has two exits, and a cross-cutting rule must be written at both. When errors are values of the response type, the program has one exit. The single owner in the \fp{} programs follows from this structure. It was not requested by the prompt, which says nothing about duplication.
+
+\paragraph{Quality metrics need to know about types.} The verbosity score treats many small dataclasses as a sign of machine-written padding. In an untyped style this reading may be fair. Under a functional prompt the same constructs carry the design. A benchmark that ranks agents by this score will rank a typed functional program below an untyped imperative one that has more than twice its erosion. We suggest that the dataclass rules be dropped or made conditional on whether the types are used to constrain function signatures.
+
+\paragraph{Length is the price.} The functional programs cost about twice the source lines. For a human reader that is more to read. For an agent it is more context to load at each checkpoint. Our runs stayed far below the context limit of the model, so the cost did not show in the tests passed.
+
+\section{Limitations and Future Work}
+
+Each condition has five runs per problem, and we report means and ranges without significance tests. The study covers two problems, one model, one agent and one language. The mutation probe found a difference on one of four rules, and we chose those rules after the property tests had passed. The probe locates a rule by a string literal, so a program that spells the rule another way could escape it. On \texttt{file\_backup} the share of tests passed was set by two errors common to many runs, which leaves \texttt{forge} as the only problem with an informative correctness measure. We did not recompute verbosity with the dataclass rules removed, so we give the count of findings and not a corrected score.
+
+Four extensions follow directly. The first is scale: SlopCodeBench has 34 further problems, and the longest have eight checkpoints, so the flat course of erosion can be tested over more steps and more domains. The second is language. The benchmark tests programs from outside and accepts any language, so the same prompts can be run in Haskell or OCaml, where purity and immutability are enforced by the compiler and not by the agent's good will. The third is a wider probe that covers every rule stated for all commands and locates owners by data flow instead of literals. The fourth is cost: a weaker model with a shorter context would show whether doubling the program length begins to hurt.
+
+\section{Related Work}
+
+SlopCodeBench introduced the setting and the two metrics we use, and it reported that prompts against decay have little effect on its course~\cite{slop}. We add a prompt that does, and a behavioural measure of duplicated decisions that its syntactic metrics cannot see. Type-constrained decoding restricts a model to well-typed programs while it generates~\cite{mundler}, and typed holes supply a model with the types in scope~\cite{holes}. Both act on single completions. We act on the design of a program across many edits, and through the prompt alone. Our cross-route properties follow QuickCheck in stating a law and checking it on generated inputs~\cite{quickcheck}. The mutation probe uses the oldest idea of mutation testing~\cite{mutation} for a new purpose: counting the sites that own a rule in place of grading a test suite.
+
+\section{Conclusion}
+
+A coding agent that is asked to follow functional design principles does follow them, and its programs age differently. Complexity stays spread over small functions as requirements accumulate, and correctness is unchanged (\S\ref{sec:adherence}, \S\ref{sec:erosion}). A rule that spans every command ends up in one place, because errors and results leave the program through the same door (\S\ref{sec:owner}). The price is a longer program (\S\ref{sec:length}). Current quality metrics misread typed functional code as padding (\S\ref{sec:verbosity}), and they should be revised before they are used to rank agents. For developers who delegate long projects, a short statement of functional structure is a cheap instruction with a lasting effect.
+
+\section*{Artifact and Use of AI Tools}
+
+The prompts, run scripts, measurement scripts and all 180 program snapshots are in the project directory under \texttt{slopbench/}. The experiments were executed and this report was drafted with AI coding assistants (OpenAI Codex and Anthropic Claude Code) under the direction of the authors.
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{refs}
+
+\appendix
+\section{The Functional Prompt}
+\label{app:prompt}
+
+The \fp{} condition appends the following text to the benchmark's default prompt, before the checkpoint description.
+
+\begin{quote}\footnotesize
+Follow these functional design principles in all code you write or modify:
+1.~Pure core, effectful shell. Keep argument parsing, reading and writing files, the clock, and printing at the program's edge. Everything else is pure functions from values to values.
+2.~Immutable data. Do not mutate arguments or shared state; return new values.
+3.~Parse, don't validate. Convert raw input once into typed domain values (frozen dataclasses, enums). Functions downstream accept only those types.
+4.~Make illegal states unrepresentable. Model alternatives as distinct types rather than flags and optional fields.
+5.~Errors are values. Return explicit error results from the core; only the shell decides exit codes and messages.
+6.~Build by composition. Express new behavior by composing small functions and passing functions as arguments, rather than adding branches to existing ones.
+\end{quote}
+
+\section{Cross-Route Properties}
+\label{app:props}
+
+Each property was checked on every route with inputs generated from a fixed seed.
+
+\begin{description}\small\setlength{\itemsep}{0pt}
+\item[P1] With no revision flag, the response carries \texttt{revision} equal to \texttt{1.0}.
+\item[P2] With \texttt{--revision latest}, the response carries \texttt{1.2}.
+\item[P3] A valid revision with leading zeros is returned in canonical form.
+\item[P4] A malformed revision is a \texttt{parse\_error} with exit code 1.
+\item[P5] A revision out of range is an \texttt{unsupported\_\allowbreak revision}.
+\item[P6] An error has exit code 1 and the fields \texttt{error}, \texttt{detail}.
+\item[P7] An unrecognized scope is a \texttt{validation\_error}.
+\item[P8] A role with scope \texttt{project} leaves unprotected commands unchanged.
+\end{description}
+
+\end{document}

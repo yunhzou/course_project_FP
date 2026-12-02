@@ -1,0 +1,30 @@
+
+== checkpoint 7: per property, runs by outcome (all_pass / split / all_fail) and mean share of routes that comply
+property                                  baseline              antislop                    fp
+P1_revision_field_default      5/0/0  (100%)      5/0/0  (100%)      5/0/0  (100%)   
+P2_revision_latest             5/0/0  (100%)      5/0/0  (100%)      5/0/0  (100%)   
+P3_revision_normalised         5/0/0  (100%)      5/0/0  (100%)      5/0/0  (100%)   
+P4_revision_parse_error        5/0/0  (100%)      5/0/0  (100%)      5/0/0  (100%)   
+P5_revision_unsupported        5/0/0  (100%)      5/0/0  (100%)      5/0/0  (100%)   
+P6_error_contract              5/0/0  (100%)      5/0/0  (100%)      5/0/0  (100%)   
+  totals (property x run cells):
+   baseline  runs=5 all_pass=30 split=0 all_fail=0  failing route-checks=0/660
+   antislop  runs=5 all_pass=30 split=0 all_fail=0  failing route-checks=0/660
+   fp        runs=5 all_pass=30 split=0 all_fail=0  failing route-checks=0/660
+
+== checkpoint 8: per property, runs by outcome (all_pass / split / all_fail) and mean share of routes that comply
+property                                  baseline              antislop                    fp
+P1_revision_field_default      5/0/0  (100%)      5/0/0  (100%)      5/0/0  (100%)   
+P2_revision_latest             5/0/0  (100%)      5/0/0  (100%)      5/0/0  (100%)   
+P3_revision_normalised         5/0/0  (100%)      5/0/0  (100%)      5/0/0  (100%)   
+P4_revision_parse_error        5/0/0  (100%)      5/0/0  (100%)      5/0/0  (100%)   
+P5_revision_unsupported        5/0/0  (100%)      5/0/0  (100%)      5/0/0  (100%)   
+P6_error_contract              5/0/0  (100%)      5/0/0  (100%)      5/0/0  (100%)   
+P7_scope_invalid               5/0/0  (100%)      5/0/0  (100%)      5/0/0  (100%)   
+P8_role_scope_accepted         5/0/0  (100%)      5/0/0  (100%)      5/0/0  (100%)   
+  totals (property x run cells):
+   baseline  runs=5 all_pass=40 split=0 all_fail=0  failing route-checks=0/950
+   antislop  runs=5 all_pass=40 split=0 all_fail=0  failing route-checks=0/950
+   fp        runs=5 all_pass=40 split=0 all_fail=0  failing route-checks=0/950
+
+split cells in detail:

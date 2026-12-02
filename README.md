@@ -3,6 +3,7 @@
 Course project for CSC2126 Advanced Functional Programming (University of Toronto, Fall 2026).
 
 - `report/report.pdf` — the report. `report/report.tex`, `refs.bib` and `make_figures.py` rebuild it (`tectonic -X compile report.tex`).
+- `slides/final-presentation.pptx` — the 30-minute talk (28 slides, with speaker notes). `slides/build_deck.js` rebuilds it with pptxgenjs.
 - `proposal/` — the original project proposal and pitch.
 - `slopbench/` — the experiment on two SlopCodeBench problems (`file_backup`, `forge`) under three prompts, five runs each.
   - `configs/` — model and agent configuration and the functional-principles prompt.
